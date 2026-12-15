@@ -1,0 +1,65 @@
+{
+  "name": "@duguedark/character-renderer",
+  "version": "0.1.0",
+  "description": "Reusable, adapter-driven Minecraft character scenes",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/cjs/index.js"
+    },
+    "./animation": {
+      "types": "./dist/animation/vanilla.d.ts",
+      "import": "./dist/animation/vanilla.js",
+      "require": "./dist/cjs/animation/vanilla.js"
+    },
+    "./assets": {
+      "types": "./dist/assets/character-models.d.ts",
+      "import": "./dist/assets/character-models.js",
+      "require": "./dist/cjs/assets/character-models.js"
+    },
+    "./three": {
+      "types": "./dist/three/three-adapter.d.ts",
+      "import": "./dist/three/three-adapter.js",
+      "require": "./dist/cjs/three/three-adapter.js"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "LICENSE",
+    "NOTICE.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DuGueDark/character-renderer.git"
+  },
+  "homepage": "https://github.com/DuGueDark/character-renderer#readme",
+  "bugs": {
+    "url": "https://github.com/DuGueDark/character-renderer/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.cjs.json && node scripts/mark-cjs.mjs",
+    "prepare": "npm run build",
+    "test": "npm run build && node --test test/*.spec.mjs",
+    "prepublishOnly": "npm run test"
+  },
+  "peerDependencies": {
+    "three": ">=0.128.0 <0.187.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  }
+}

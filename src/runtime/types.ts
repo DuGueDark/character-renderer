@@ -1,0 +1,65 @@
+import type {
+  CharacterClip,
+  CharacterModelAsset,
+} from "../assets/character-models.js";
+import type {
+  EntradaDaPose,
+  PoseDoPersonagem,
+} from "../animation/vanilla.js";
+
+export interface CharacterSceneConfig {
+  model: CharacterModelAsset;
+  fieldOfView: number;
+  cameraPosition: readonly [number, number, number];
+  cameraTarget: readonly [number, number, number];
+  light: "neutral" | "brand";
+  transparent: boolean;
+}
+
+export interface CharacterSceneSize {
+  width: number;
+  height: number;
+  pixelRatio: number;
+}
+
+export interface CharacterClipOptions {
+  repeat?: boolean;
+  fadeSeconds?: number;
+}
+
+/**
+ * Application adapter contract.
+ *
+ * A consumer owns its renderer, GLTFLoader, texture source and canvas. The
+ * package owns model/animation policy and forwards lifecycle operations.
+ */
+export interface CharacterSceneAdapter<TScene, TModel, TTexture> {
+  createScene(config: CharacterSceneConfig): TScene;
+  loadModel(
+    asset: CharacterModelAsset,
+    signal: AbortSignal,
+  ): Promise<TModel>;
+  attachModel(scene: TScene, model: TModel): void;
+  setSkin(model: TModel, texture: TTexture): void;
+  setCape(model: TModel, texture: TTexture | null): void;
+  playClip(
+    scene: TScene,
+    model: TModel,
+    clip: CharacterClip,
+    options: Required<CharacterClipOptions>,
+  ): boolean;
+  stopClips(scene: TScene, model: TModel, fadeSeconds: number): void;
+  applyPose(model: TModel, pose: PoseDoPersonagem): void;
+  update(scene: TScene, model: TModel, deltaSeconds: number): void;
+  render(scene: TScene, model: TModel): void;
+  resize(scene: TScene, size: CharacterSceneSize): void;
+  disposeModel(model: TModel): void;
+  disposeScene(scene: TScene): void;
+  getSceneObjects?(scene: TScene): {
+    scene: unknown;
+    camera: unknown;
+    renderer: unknown;
+  };
+}
+
+export type CharacterMotion = Omit<EntradaDaPose, "t"> & { t?: number };

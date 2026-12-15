@@ -1,0 +1,456 @@
+import {
+  CHARACTER_CLIPS,
+  type CharacterClip,
+  type CharacterModelAsset,
+} from "../assets/character-models.js";
+import type {
+  CharacterSceneAdapter,
+  CharacterSceneConfig,
+  CharacterSceneSize,
+} from "../runtime/types.js";
+import type { PoseDoPersonagem } from "../animation/vanilla.js";
+
+interface VectorPort {
+  x: number;
+  y: number;
+  z: number;
+  set(x: number, y: number, z: number): this;
+}
+
+interface EulerPort {
+  x: number;
+  y: number;
+  z: number;
+  set(x: number, y: number, z: number, order?: string): this;
+}
+
+interface QuaternionPort {
+  copy(value: QuaternionPort): this;
+  multiply(value: QuaternionPort): this;
+  setFromEuler(value: EulerPort): this;
+}
+
+interface MaterialPort {
+  name?: string;
+  map?: unknown;
+  transparent?: boolean;
+  alphaTest?: number;
+  side?: number;
+  needsUpdate?: boolean;
+  dispose?(): void;
+}
+
+interface Object3DPort {
+  name: string;
+  parent?: Object3DPort | null;
+  position: VectorPort;
+  rotation: EulerPort;
+  quaternion: QuaternionPort;
+  scale: VectorPort;
+  visible: boolean;
+  isMesh?: boolean;
+  material?: MaterialPort | MaterialPort[];
+  geometry?: { dispose?(): void };
+  renderOrder?: number;
+  frustumCulled?: boolean;
+  add(...objects: Object3DPort[]): void;
+  remove(...objects: Object3DPort[]): void;
+  traverse(visitor: (object: Object3DPort) => void): void;
+  getObjectByName(name: string): Object3DPort | undefined;
+}
+
+interface CameraPort extends Object3DPort {
+  aspect: number;
+  updateProjectionMatrix(): void;
+  lookAt(x: number, y: number, z: number): void;
+}
+
+interface RendererPort {
+  setPixelRatio(pixelRatio: number): void;
+  setSize(width: number, height: number, updateStyle?: boolean): void;
+  render(scene: Object3DPort, camera: CameraPort): void;
+  dispose(): void;
+}
+
+interface AnimationClipPort {
+  name: string;
+  duration: number;
+  tracks: readonly unknown[];
+}
+
+interface AnimationActionPort {
+  enabled: boolean;
+  clampWhenFinished: boolean;
+  reset(): this;
+  setLoop(mode: number, repetitions: number): this;
+  setEffectiveTimeScale(scale: number): this;
+  setEffectiveWeight(weight: number): this;
+  fadeIn(seconds: number): this;
+  fadeOut(seconds: number): this;
+  play(): this;
+}
+
+interface MixerPort {
+  clipAction(clip: AnimationClipPort): AnimationActionPort;
+  update(deltaSeconds: number): void;
+  stopAllAction(): void;
+  uncacheRoot(root: Object3DPort): void;
+}
+
+interface ThreeRuntime {
+  Scene: new () => Object3DPort;
+  PerspectiveCamera: new (
+    fieldOfView: number,
+    aspect: number,
+    near: number,
+    far: number,
+  ) => CameraPort;
+  WebGLRenderer: new (options: {
+    canvas: unknown;
+    antialias: boolean;
+    alpha: boolean;
+  }) => RendererPort;
+  AmbientLight: new (color: number, intensity: number) => Object3DPort;
+  DirectionalLight: new (color: number, intensity: number) => Object3DPort;
+  MeshLambertMaterial: new (options: {
+    map: unknown;
+    transparent: boolean;
+    alphaTest: number;
+    side: number;
+  }) => MaterialPort;
+  Euler: new () => EulerPort;
+  Quaternion: new () => QuaternionPort;
+  AnimationMixer: new (root: Object3DPort) => MixerPort;
+  FrontSide: number;
+  LoopRepeat: number;
+  LoopOnce: number;
+}
+
+export interface ThreeCharacterModel {
+  scene: Object3DPort;
+  animations: readonly AnimationClipPort[];
+}
+
+export type ThreeCharacterModelLoader = (
+  asset: CharacterModelAsset,
+  signal: AbortSignal,
+) => Promise<ThreeCharacterModel>;
+
+export interface ThreeCharacterAdapterOptions {
+  canvas: unknown;
+  loadModel: ThreeCharacterModelLoader;
+  width?: number;
+  height?: number;
+  pixelRatio?: number;
+}
+
+interface ThreeSceneContext {
+  scene: Object3DPort;
+  camera: CameraPort;
+  renderer: RendererPort;
+  mixer: MixerPort | null;
+  actions: Map<CharacterClip, AnimationActionPort>;
+  activeClip: CharacterClip | null;
+  bones: Map<string, Object3DPort>;
+  bindQuaternions: Map<string, QuaternionPort>;
+  euler: EulerPort;
+  deltaQuaternion: QuaternionPort;
+}
+
+const BONE_NAMES = {
+  body: "Body",
+  head: "Head",
+  leftArm: "Left_Arm",
+  rightArm: "Right_Arm",
+  leftLeg: "Left_Leg",
+  rightLeg: "Right_Leg",
+} as const;
+
+function objectMaterials(object: Object3DPort): MaterialPort[] {
+  if (!object.material) return [];
+  return Array.isArray(object.material) ? object.material : [object.material];
+}
+
+function isCapeMesh(object: Object3DPort): boolean {
+  return (
+    object.name === "Cape_2" ||
+    object.name.toLowerCase().includes("cape") ||
+    objectMaterials(object).some((material) =>
+      String(material.name ?? "").toLowerCase().includes("cape"),
+    )
+  );
+}
+
+function meshObjects(root: Object3DPort): Object3DPort[] {
+  const meshes: Object3DPort[] = [];
+  root.traverse((object) => {
+    if (object.isMesh) meshes.push(object);
+  });
+  return meshes;
+}
+
+function replaceTexture(
+  runtime: ThreeRuntime,
+  object: Object3DPort,
+  texture: unknown,
+): void {
+  const source = objectMaterials(object);
+  const replacements = source.map((material) => {
+    const replacement = new runtime.MeshLambertMaterial({
+      map: texture,
+      transparent: true,
+      alphaTest: 0.1,
+      side: runtime.FrontSide,
+    });
+    replacement.name = material.name;
+    return replacement;
+  });
+  for (const material of source) material.dispose?.();
+  if (Array.isArray(object.material)) object.material = replacements;
+  else object.material = replacements[0];
+  object.renderOrder = object.name.endsWith("_Layer") ? 1 : 0;
+}
+
+/**
+ * Three.js adapter built against the stable scene/animation subset shared by
+ * Three 0.128 and 0.186. The Three namespace is injected, so the package never
+ * installs or bundles its own copy.
+ */
+export function createThreeCharacterAdapter(
+  three: unknown,
+  options: ThreeCharacterAdapterOptions,
+): CharacterSceneAdapter<ThreeSceneContext, ThreeCharacterModel, unknown> {
+  const runtime = three as ThreeRuntime;
+  const contexts = new WeakMap<ThreeCharacterModel, ThreeSceneContext>();
+  if (
+    typeof runtime?.Scene !== "function" ||
+    typeof runtime?.WebGLRenderer !== "function" ||
+    typeof runtime?.AnimationMixer !== "function"
+  ) {
+    throw new Error("A instância Three.js fornecida não tem a API necessária");
+  }
+
+  const sizes = {
+    width: Math.max(1, options.width ?? 1),
+    height: Math.max(1, options.height ?? 1),
+    pixelRatio: Math.min(2, Math.max(0.5, options.pixelRatio ?? 1)),
+  };
+
+  return {
+    createScene(config: CharacterSceneConfig): ThreeSceneContext {
+      const scene = new runtime.Scene();
+      const camera = new runtime.PerspectiveCamera(
+        config.fieldOfView,
+        sizes.width / sizes.height,
+        0.1,
+        100,
+      );
+      camera.position.set(...config.cameraPosition);
+      camera.lookAt(...config.cameraTarget);
+
+      const renderer = new runtime.WebGLRenderer({
+        canvas: options.canvas,
+        antialias: true,
+        alpha: config.transparent,
+      });
+      renderer.setPixelRatio(sizes.pixelRatio);
+      renderer.setSize(sizes.width, sizes.height, false);
+
+      const ambientIntensity = config.light === "brand" ? 0.72 : 1.15;
+      const ambient = new runtime.AmbientLight(0xffffff, ambientIntensity);
+      const keyLight = new runtime.DirectionalLight(
+        config.light === "brand" ? 0x5b8cff : 0xffffff,
+        config.light === "brand" ? 1.35 : 0.85,
+      );
+      const fillLight = new runtime.DirectionalLight(
+        config.light === "brand" ? 0xa855f7 : 0xffffff,
+        config.light === "brand" ? 1.05 : 0.35,
+      );
+      keyLight.position.set(-3, 5, 4);
+      fillLight.position.set(3, 2, -3);
+      scene.add(ambient, keyLight, fillLight);
+
+      return {
+        scene,
+        camera,
+        renderer,
+        mixer: null,
+        actions: new Map(),
+        activeClip: null,
+        bones: new Map(),
+        bindQuaternions: new Map(),
+        euler: new runtime.Euler(),
+        deltaQuaternion: new runtime.Quaternion(),
+      };
+    },
+
+    loadModel(asset, signal) {
+      return options.loadModel(asset, signal);
+    },
+
+    attachModel(context, model): void {
+      contexts.set(model, context);
+      model.scene.name = "DzBotCharacter";
+      // Keep the orientation authored in the GLB; hosts control camera-facing yaw.
+      context.scene.add(model.scene);
+      context.mixer = new runtime.AnimationMixer(model.scene);
+
+      for (const [key, name] of Object.entries(BONE_NAMES)) {
+        const bone = model.scene.getObjectByName(name);
+        if (!bone) throw new Error(`Osso obrigatório ausente no GLB: ${name}`);
+        context.bones.set(key, bone);
+        context.bindQuaternions.set(key, new runtime.Quaternion().copy(bone.quaternion));
+      }
+
+      for (const clip of model.animations) {
+        if (
+          (CHARACTER_CLIPS as readonly string[]).includes(clip.name) &&
+          clip.tracks.length > 0
+        ) {
+          context.actions.set(
+            clip.name as CharacterClip,
+            context.mixer.clipAction(clip),
+          );
+        }
+      }
+
+      for (const mesh of meshObjects(model.scene).filter(isCapeMesh)) {
+        mesh.visible = false;
+      }
+    },
+
+    setSkin(model, texture): void {
+      for (const mesh of meshObjects(model.scene)) {
+        if (isCapeMesh(mesh)) continue;
+        replaceTexture(runtime, mesh, texture);
+      }
+    },
+
+    setCape(model, texture): void {
+      for (const mesh of meshObjects(model.scene)) {
+        if (!isCapeMesh(mesh)) continue;
+        if (texture === null) {
+          mesh.visible = false;
+          continue;
+        }
+        const replacements = objectMaterials(mesh).map((material) => {
+          const replacement = new runtime.MeshLambertMaterial({
+            map: texture,
+            transparent: true,
+            alphaTest: 0.1,
+            side: runtime.FrontSide,
+          });
+          replacement.name = material.name;
+          return replacement;
+        });
+        for (const material of objectMaterials(mesh)) material.dispose?.();
+        if (Array.isArray(mesh.material)) mesh.material = replacements;
+        else mesh.material = replacements[0];
+        mesh.visible = true;
+        mesh.frustumCulled = false;
+      }
+    },
+
+    playClip(context, _model, clip, clipOptions): boolean {
+      const next = context.actions.get(clip);
+      if (!next) return false;
+      const previous = context.activeClip
+        ? context.actions.get(context.activeClip)
+        : null;
+      if (previous && previous !== next) previous.fadeOut(clipOptions.fadeSeconds);
+
+      next.reset();
+      next.enabled = true;
+      next.clampWhenFinished = !clipOptions.repeat;
+      next.setLoop(
+        clipOptions.repeat ? runtime.LoopRepeat : runtime.LoopOnce,
+        clipOptions.repeat ? Number.POSITIVE_INFINITY : 1,
+      );
+      next.setEffectiveTimeScale(1);
+      next.setEffectiveWeight(1);
+      next.fadeIn(clipOptions.fadeSeconds);
+      next.play();
+      context.activeClip = clip;
+      return true;
+    },
+
+    stopClips(context, _model, fadeSeconds): void {
+      for (const action of context.actions.values()) action.fadeOut(fadeSeconds);
+      context.activeClip = null;
+    },
+
+    applyPose(contextModel, pose: PoseDoPersonagem): void {
+      const context = findContextForModel(contextModel);
+      if (!context) return;
+      const rotations = {
+        body: pose.ossos.body,
+        head: pose.ossos.head,
+        leftArm: pose.ossos.leftArm,
+        rightArm: pose.ossos.rightArm,
+        leftLeg: pose.ossos.leftLeg,
+        rightLeg: pose.ossos.rightLeg,
+      } as const;
+
+      for (const [name, angle] of Object.entries(rotations)) {
+        const bone = context.bones.get(name);
+        const bind = context.bindQuaternions.get(name);
+        if (!bone || !bind) continue;
+        context.euler.set(angle.x, angle.y, angle.z, "XYZ");
+        context.deltaQuaternion.setFromEuler(context.euler);
+        bone.quaternion.copy(bind).multiply(context.deltaQuaternion);
+      }
+
+      contextModel.scene.position.set(
+        pose.quadril.x / 16,
+        pose.quadril.y / 16,
+        pose.quadril.z / 16,
+      );
+    },
+
+    update(context, _model, deltaSeconds): void {
+      context.mixer?.update(deltaSeconds);
+    },
+
+    render(context): void {
+      context.renderer.render(context.scene, context.camera);
+    },
+
+    resize(context, size: CharacterSceneSize): void {
+      context.camera.aspect = size.width / size.height;
+      context.camera.updateProjectionMatrix();
+      context.renderer.setPixelRatio(size.pixelRatio);
+      context.renderer.setSize(size.width, size.height, false);
+    },
+
+    disposeModel(model): void {
+      const context = findContextForModel(model);
+      context?.mixer?.stopAllAction();
+      context?.mixer?.uncacheRoot(model.scene);
+      model.scene.parent?.remove(model.scene);
+      for (const mesh of meshObjects(model.scene)) {
+        mesh.geometry?.dispose?.();
+        for (const material of objectMaterials(mesh)) material.dispose?.();
+      }
+    },
+
+    disposeScene(context): void {
+      context.mixer?.stopAllAction();
+      context.renderer.dispose();
+      context.actions.clear();
+      context.bones.clear();
+      context.bindQuaternions.clear();
+    },
+
+    getSceneObjects(context) {
+      return {
+        scene: context.scene,
+        camera: context.camera,
+        renderer: context.renderer,
+      };
+    },
+  };
+
+  function findContextForModel(_model: ThreeCharacterModel): ThreeSceneContext | null {
+    return contexts.get(_model) ?? null;
+  }
+}
