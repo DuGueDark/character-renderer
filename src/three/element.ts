@@ -32,6 +32,7 @@ const OBSERVED_ATTRIBUTES = [
   "model",
   "skin",
   "cape",
+  "item",
   "clip",
   "motion",
   "paused",
@@ -90,6 +91,7 @@ export function defineCharacterElement(
         model: (this.getAttribute("model") ?? undefined) as CharacterModelInput | undefined,
         skinUrl: this.getAttribute("skin") || null,
         capeUrl: this.getAttribute("cape") || null,
+        heldItemUrl: this.getAttribute("item") || null,
         light:
           (this.getAttribute("light") as "neutral" | "brand" | null) ??
           setup.light,
@@ -127,6 +129,8 @@ export function defineCharacterElement(
         if (value) void mount.setSkin(value).catch((error) => this.#reportError(error));
       } else if (name === "cape") {
         void mount.setCape(value || null).catch((error) => this.#reportError(error));
+      } else if (name === "item") {
+        void mount.setHeldItem(value || null).catch((error) => this.#reportError(error));
       } else if (name === "clip") {
         if (value) void mount.play(value as CharacterClip).catch((error) => this.#reportError(error));
       } else if (name === "model") {

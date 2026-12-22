@@ -61,6 +61,7 @@ interface Object3DPort {
 
 interface CameraPort extends Object3DPort {
   aspect: number;
+  fov: number;
   updateProjectionMatrix(): void;
   lookAt(x: number, y: number, z: number): void;
 }
@@ -118,10 +119,27 @@ interface ThreeRuntime {
     alphaTest: number;
     side: number;
   }) => MaterialPort;
+  MeshBasicMaterial: new (options: {
+    map?: unknown;
+    transparent?: boolean;
+    alphaTest?: number;
+    side?: number;
+    depthWrite?: boolean;
+  }) => MaterialPort;
+  Mesh: new (geometry: unknown, material: unknown) => Object3DPort;
+  PlaneGeometry: new (width?: number, height?: number) => { dispose?(): void };
+  DataTexture: new (
+    data: Uint8Array,
+    width: number,
+    height: number,
+    format: number,
+  ) => { needsUpdate?: boolean; dispose?(): void };
   Euler: new () => EulerPort;
   Quaternion: new () => QuaternionPort;
   AnimationMixer: new (root: Object3DPort) => MixerPort;
   FrontSide: number;
+  DoubleSide: number;
+  RGBAFormat: number;
   LoopRepeat: number;
   LoopOnce: number;
 }
@@ -154,6 +172,8 @@ export interface ThreeSceneContext {
   bones: Map<string, Object3DPort>;
   bindQuaternions: Map<string, QuaternionPort>;
   bindPositions: Map<string, { x: number; y: number; z: number }>;
+  heldItem: Object3DPort | null;
+  ground: Object3DPort | null;
   euler: EulerPort;
   deltaQuaternion: QuaternionPort;
 }
@@ -180,6 +200,11 @@ function isCapeMesh(object: Object3DPort): boolean {
       String(material.name ?? "").toLowerCase().includes("cape"),
     )
   );
+}
+
+/** Malhas que o adaptador criou (não fazem parte do GLB nem da skin). */
+function isAdapterMesh(object: Object3DPort): boolean {
+  return object.name === "HeldItem";
 }
 
 function meshObjects(root: Object3DPort): Object3DPort[] {
@@ -218,6 +243,45 @@ function replaceTexture(
   if (Array.isArray(object.material)) object.material = replacements;
   else object.material = replacements[0];
   object.renderOrder = object.name.endsWith("_Layer") ? 1 : 0;
+}
+
+/**
+ * A sombra de contato: um disco escuro com alfa radial sob os pés.
+ *
+ * A textura é gerada em código (`DataTexture`) em vez de vir de um PNG: o
+ * pacote não embute imagem nenhuma, e um gradiente radial de 128×128 é barato.
+ */
+function criarSombraDeContato(runtime: ThreeRuntime): Object3DPort {
+  const tamanho = 128;
+  const dados = new Uint8Array(tamanho * tamanho * 4);
+  for (let y = 0; y < tamanho; y += 1) {
+    for (let x = 0; x < tamanho; x += 1) {
+      const dx = ((x + 0.5) / tamanho) * 2 - 1;
+      const dy = ((y + 0.5) / tamanho) * 2 - 1;
+      const distancia = Math.min(1, Math.sqrt(dx * dx + dy * dy));
+      const indice = (y * tamanho + x) * 4;
+      dados[indice] = 0;
+      dados[indice + 1] = 0;
+      dados[indice + 2] = 0;
+      dados[indice + 3] = Math.round(Math.pow(1 - distancia, 1.8) * 150);
+    }
+  }
+  const textura = new runtime.DataTexture(dados, tamanho, tamanho, runtime.RGBAFormat);
+  textura.needsUpdate = true;
+
+  const geometria = new runtime.PlaneGeometry(2.6, 2.6);
+  const material = new runtime.MeshBasicMaterial({
+    map: textura,
+    transparent: true,
+    depthWrite: false,
+  });
+  const sombra = new runtime.Mesh(geometria, material);
+  sombra.name = "GroundShadow";
+  sombra.rotation.x = -Math.PI / 2;
+  sombra.position.y = 0.01;
+  sombra.renderOrder = -1;
+  sombra.frustumCulled = false;
+  return sombra;
 }
 
 /**
@@ -279,6 +343,9 @@ export function createThreeCharacterAdapter(
       fillLight.position.set(3, 2, -3);
       scene.add(ambient, keyLight, fillLight);
 
+      const ground = config.groundShadow ? criarSombraDeContato(runtime) : null;
+      if (ground) scene.add(ground);
+
       return {
         scene,
         camera,
@@ -289,6 +356,8 @@ export function createThreeCharacterAdapter(
         bones: new Map(),
         bindQuaternions: new Map(),
         bindPositions: new Map(),
+        heldItem: null,
+        ground,
         euler: new runtime.Euler(),
         deltaQuaternion: new runtime.Quaternion(),
       };
@@ -363,7 +432,7 @@ export function createThreeCharacterAdapter(
 
     setSkin(model, texture): void {
       for (const mesh of meshObjects(model.scene)) {
-        if (isCapeMesh(mesh)) continue;
+        if (isCapeMesh(mesh) || isAdapterMesh(mesh)) continue;
         replaceTexture(runtime, mesh, texture);
       }
     },
@@ -378,6 +447,56 @@ export function createThreeCharacterAdapter(
         replaceTexture(runtime, mesh, texture);
         mesh.visible = true;
         mesh.frustumCulled = false;
+      }
+    },
+
+    setHeldItem(model, texture): void {
+      const context = findContextForModel(model);
+      if (!context) return;
+      const bone = context.bones.get("rightArm");
+      if (!bone) return;
+
+      if (context.heldItem) {
+        bone.remove(context.heldItem);
+        context.heldItem.geometry?.dispose?.();
+        for (const material of objectMaterials(context.heldItem)) material.dispose?.();
+        context.heldItem = null;
+      }
+      if (texture === null) return;
+
+      /*
+       * O item é FILHO do osso do braço: a pose do braço o leva junto, sem
+       * nenhuma conta de acompanhamento. O pivô do osso é o ombro, então o
+       * deslocamento até a mão é ~1,35 bloco para baixo (a altura medida do
+       * membro no GLB).
+       */
+      const geometry = new runtime.PlaneGeometry(0.5, 0.5);
+      const material = new runtime.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        alphaTest: 0.1,
+        side: runtime.DoubleSide,
+        depthWrite: true,
+      });
+      const item = new runtime.Mesh(geometry, material);
+      item.name = "HeldItem";
+      // O frame do osso do braço é ESPELHADO (medido: z local positivo cai
+      // atrás do corpo), então a frente da mão é z negativo.
+      item.position.set(0, -0.55, -0.32);
+      item.rotation.set(-0.15, 0, 0.4);
+      item.renderOrder = 2;
+      item.frustumCulled = false;
+      bone.add(item);
+      context.heldItem = item;
+    },
+
+    setCamera(context, config): void {
+      const camera = context.camera;
+      if (config.position) camera.position.set(...config.position);
+      if (config.target) camera.lookAt(...config.target);
+      if (config.fieldOfView !== undefined && Number.isFinite(config.fieldOfView)) {
+        camera.fov = config.fieldOfView;
+        camera.updateProjectionMatrix();
       }
     },
 
@@ -480,6 +599,7 @@ export function createThreeCharacterAdapter(
       context?.mixer?.stopAllAction();
       context?.mixer?.uncacheRoot(model.scene);
       model.scene.parent?.remove(model.scene);
+      if (context) context.heldItem = null;
       for (const mesh of meshObjects(model.scene)) {
         mesh.geometry?.dispose?.();
         for (const material of objectMaterials(mesh)) material.dispose?.();
@@ -488,10 +608,18 @@ export function createThreeCharacterAdapter(
 
     disposeScene(context): void {
       context.mixer?.stopAllAction();
+      if (context.ground) {
+        context.scene.remove(context.ground);
+        context.ground.geometry?.dispose?.();
+        for (const material of objectMaterials(context.ground)) material.dispose?.();
+        context.ground = null;
+      }
       context.renderer.dispose();
       context.actions.clear();
       context.bones.clear();
       context.bindQuaternions.clear();
+      context.bindPositions.clear();
+      context.heldItem = null;
     },
 
     getSceneObjects(context) {

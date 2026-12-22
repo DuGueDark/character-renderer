@@ -13,10 +13,14 @@ export {
 } from "./assets/character-models.js";
 
 export {
+  CAMERA_PRESETS,
   CharacterScene,
   createCharacterScene,
+  type CameraPreset,
   type CreateCharacterSceneOptions,
 } from "./runtime/CharacterScene.js";
+
+export type { CharacterCameraConfig } from "./runtime/types.js";
 
 export {
   createThreeCharacterAdapter,

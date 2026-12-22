@@ -136,6 +136,12 @@ Funções puras exportadas para reaproveitar a matemática fora do renderizador:
   **0.128 até 0.186**, sem empacotar o Three.js (o host passa o namespace).
 - Aplica **skin** e **capa** (a malha da capa fica oculta sem textura, mas a
   âncora do osso `Cape` continua existindo para a elytra).
+- **Item na mão**: um plano texturizado preso ao osso do braço direito, que
+  acompanha qualquer pose (e nunca é pintado pela skin).
+- **Câmera por preset**: corpo inteiro, busto, voo e costas (esta última é a
+  que mostra as asas da elytra), ou campos parciais (posição, alvo, FOV).
+- **Sombra de contato** opcional, com textura gerada em código (o pacote não
+  embute imagem nenhuma).
 - Toca os clipes do GLB com mixer, fade e loop.
 - Aplica a pose procedural nos ossos do rig (`Body`, `Head`, `Left_Arm`,
   `Right_Arm`, `Left_Leg`, `Right_Leg`) e o deslocamento do quadril.
@@ -155,8 +161,10 @@ Funções puras exportadas para reaproveitar a matemática fora do renderizador:
 - `ResizeObserver` opcional seguindo o tamanho CSS do canvas.
 - Carrega skin/capa por URL ou textura, com dono da memória (as texturas que ele
   carregou são descartadas no `dispose`; as suas não).
-- `setSkin`, `setCape(null)`, `setModel`, `play`, `setMotion`, `resize`,
-  `render`, `capture()` (PNG em data URL), `dispose`.
+- `setSkin`, `setCape(null)`, `setHeldItem`, `setCamera`, `setModel`, `play`,
+  `setMotion`, `resize`, `render`, `capture()` (PNG em data URL), `dispose`.
+- Opções de item na mão (`heldItemUrl`), câmera (`camera`) e sombra
+  (`groundShadow`) direto no `mountCharacter`.
 - `onReady`, `onError`, `onFrame` para integrar com a UI do host.
 - Exige `canvas` + `three` + (`loadModel` ou `gltfLoader` + `modelBaseUrl`),
   com erro explícito quando falta algo.
@@ -178,7 +186,7 @@ Monta o carregador de modelo que o adaptador espera: download seguro
 `defineCharacterElement(setup, tagName?)` registra o elemento (o bundle
 standalone já registra `dzbot-character` automaticamente).
 
-- Atributos reativos: `model`, `skin`, `cape`, `clip`, `motion` (JSON),
+- Atributos reativos: `model`, `skin`, `cape`, `item`, `clip`, `motion` (JSON),
   `paused`.
 - Propriedades/métodos: `mount`, `character`, `play`, `setSkin`, `setCape`,
   `setModel`, `setMotion`.
@@ -218,16 +226,14 @@ carregador e Three.js já estão dentro.
 
 ## 8. Verificação
 
-- `npm test`: build completo (ESM + CJS + 3 bundles) e **30 testes** em
+- `npm test`: build completo (ESM + CJS + 3 bundles) e **35 testes** em
   `node --test` (11 originais + 7 da camada de navegador/troca de modelo +
-  12 de poses, posturas e ações).
-- As 12 poses novas foram desenhadas num Chrome real (headless, WebGL 2 via
-  SwiftShader) numa folha de contato pelo próprio renderizador; três foram
-  corrigidas depois de OLHADAS (deitado com o eixo errado, sentado sem
-  afastamento e golpe alto demais).
-- A demo foi aberta num Chrome real: cena imperativa e `<dzbot-character>`
-  renderizam, os clipes trocam, o modelo slim aplica, o movimento procedural
-  move a pose, a captura devolve PNG e o remonte funciona, **sem erro de
-  console**.
+  12 de poses, posturas e ações + 5 de item na mão, câmera e sombra).
+- As poses foram desenhadas num Chrome real (headless, WebGL 2 via
+  SwiftShader) numa folha de contato pelo próprio renderizador, e corrigidas
+  depois de OLHADAS (deitado com o eixo errado, sentado sem afastamento,
+  golpe alto demais, item atrás do corpo).
+- As fórmulas das poses principais vêm do jar do cliente 26.3 (bytecode), não
+  de aproximação.
 - O bundle leve foi exercitado com Three.js 0.186 injetado por import map e o
   modelo servido de `assets/`.

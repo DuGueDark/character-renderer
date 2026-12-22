@@ -17,7 +17,12 @@ import type {
   CharacterClip,
   CharacterModelInput,
 } from "../assets/character-models.js";
-import type { CharacterClipOptions, CharacterMotion } from "../runtime/types.js";
+import type {
+  CharacterCameraConfig,
+  CharacterClipOptions,
+  CharacterMotion,
+} from "../runtime/types.js";
+import type { CameraPreset } from "../runtime/CharacterScene.js";
 
 /** The texture type of the Three.js adapter (opaque to the core). */
 type ThreeTexture = unknown;
@@ -38,6 +43,12 @@ export interface MountCharacterOptions {
   model?: CharacterModelInput;
   skinUrl?: string | null;
   capeUrl?: string | null;
+  /** Textura do item na mão direita. */
+  heldItemUrl?: string | null;
+  /** Enquadramento inicial (preset ou campos parciais). */
+  camera?: CameraPreset | CharacterCameraConfig;
+  /** Sombra de contato no chão. Defaults to `false`. */
+  groundShadow?: boolean;
   light?: "neutral" | "brand";
   transparent?: boolean;
   fieldOfView?: number;
@@ -73,6 +84,10 @@ export interface CharacterMount {
   setSkin(source: string | ThreeTexture): Promise<void>;
   /** Load and apply a cape, or remove it with `null`. */
   setCape(source: string | ThreeTexture | null): Promise<void>;
+  /** Load and apply the right-hand item, or remove it with `null`. */
+  setHeldItem(source: string | ThreeTexture | null): Promise<void>;
+  /** Move the camera (a preset name or partial fields). */
+  setCamera(config: CameraPreset | CharacterCameraConfig): void;
   /** Swap classic ↔ slim keeping skin, cape, clip and motion. */
   setModel(model: CharacterModelInput): Promise<boolean>;
   play(clip: CharacterClip, options?: CharacterClipOptions): Promise<boolean>;
@@ -166,7 +181,9 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     fieldOfView: options.fieldOfView,
     cameraPosition: options.cameraPosition,
     cameraTarget: options.cameraTarget,
+    groundShadow: options.groundShadow,
   });
+  if (options.camera) character.setCamera(options.camera);
 
   let disposed = false;
   let running = false;
@@ -177,8 +194,10 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
   let resizeObserver: ResizeObserver | null = null;
   let ownedSkin: ThreeTexture | null = null;
   let ownedCape: ThreeTexture | null = null;
+  let ownedHeldItem: ThreeTexture | null = null;
   let skinGeneration = 0;
   let capeGeneration = 0;
+  let heldItemGeneration = 0;
 
   const reportError = (error: unknown) => {
     try {
@@ -277,6 +296,37 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     disposeTexture(previous);
   };
 
+  const setHeldItem = async (source: string | ThreeTexture | null): Promise<void> => {
+    const generation = ++heldItemGeneration;
+    if (source === null) {
+      character.setHeldItem(null);
+      const previous = ownedHeldItem;
+      ownedHeldItem = null;
+      disposeTexture(previous);
+      return;
+    }
+    if (typeof source === "string") {
+      // O item é um PLANO comum: flipY normal (ao contrário da skin/capa, cujas
+      // UVs são as do modelo do Minecraft).
+      const texture = await loadCharacterTexture(options.three, source, {
+        flipY: true,
+      });
+      if (disposed || generation !== heldItemGeneration) {
+        disposeTexture(texture);
+        return;
+      }
+      character.setHeldItem(texture);
+      const previous = ownedHeldItem;
+      ownedHeldItem = texture;
+      disposeTexture(previous);
+      return;
+    }
+    character.setHeldItem(source);
+    const previous = ownedHeldItem;
+    ownedHeldItem = null;
+    disposeTexture(previous);
+  };
+
   resize();
 
   character.ready.then(
@@ -295,6 +345,7 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
 
   if (options.skinUrl) void setSkin(options.skinUrl).catch(reportError);
   if (options.capeUrl) void setCape(options.capeUrl).catch(reportError);
+  if (options.heldItemUrl) void setHeldItem(options.heldItemUrl).catch(reportError);
 
   if ((options.autoResize ?? true) && typeof win.ResizeObserver === "function") {
     resizeObserver = new win.ResizeObserver(() => resize());
@@ -310,6 +361,8 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     },
     setSkin,
     setCape,
+    setHeldItem,
+    setCamera: (config) => character.setCamera(config),
     setModel: (model) => character.setModel(model),
     play: (clip, clipOptions) => character.playAnimation(clip, clipOptions),
     setMotion: (motion) => character.setProceduralMotion(motion),
@@ -333,8 +386,10 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
       resizeObserver = null;
       disposeTexture(ownedSkin);
       disposeTexture(ownedCape);
+      disposeTexture(ownedHeldItem);
       ownedSkin = null;
       ownedCape = null;
+      ownedHeldItem = null;
       character.dispose();
     },
   };

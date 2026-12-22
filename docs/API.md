@@ -117,6 +117,20 @@ fetchSafeCharacterModel(
 
 ## 2. Scene runtime
 
+### `CAMERA_PRESETS`
+
+```ts
+const CAMERA_PRESETS = {
+  "corpo-inteiro": { position: [0, 1.12, 4.9], target: [0, 1.02, 0], fieldOfView: 32 },
+  busto: { position: [0, 1.34, 2.55], target: [0, 1.33, 0], fieldOfView: 32 },
+  voo: { position: [0, 1.12, 5.4], target: [0, 1.02, 0], fieldOfView: 36 },
+  costas: { position: [0, 1.3, -4.4], target: [0, 1.1, 0], fieldOfView: 34 },
+} as const;
+```
+
+`costas` is the preset that shows the elytra wings: the gliding pose points the body away
+from the front camera.
+
 ### `CharacterSceneAdapter<TScene, TModel, TTexture>`
 
 The contract between the core and a rendering engine. A host implements it
@@ -140,6 +154,8 @@ interface CharacterSceneAdapter<TScene, TModel, TTexture> {
   update(scene: TScene, model: TModel, deltaSeconds: number): void;
   render(scene: TScene, model: TModel): void;
   resize(scene: TScene, size: CharacterSceneSize): void;
+  setHeldItem?(model: TModel, texture: TTexture | null): void;
+  setCamera?(scene: TScene, config: CharacterCameraConfig): void;
   disposeModel(model: TModel): void;
   disposeScene(scene: TScene): void;
   getSceneObjects?(scene: TScene): { scene: unknown; camera: unknown; renderer: unknown };
@@ -156,6 +172,7 @@ interface CharacterSceneConfig {
   cameraTarget: readonly [number, number, number];
   light: "neutral" | "brand";
   transparent: boolean;
+  groundShadow: boolean;
 }
 ```
 
@@ -221,6 +238,8 @@ Instance members:
 | `sceneObjects` | `{ scene, camera, renderer }` when the adapter exposes it |
 | `setSkin(texture)` | stores before `ready`, applies after |
 | `setCape(texture \| null)` | idem |
+| `setHeldItem(texture \| null)` | right-hand item; a plane on the arm bone |
+| `setCamera(config \| preset)` | `CAMERA_PRESETS` (`corpo-inteiro`, `busto`, `voo`, `costas`) or partial fields |
 | `playAnimation(clip, options?): Promise<boolean>` | `false` for an unknown clip or one missing from the model |
 | `setProceduralMotion(motion \| null)` | switches to procedural pose (stops clips) |
 | `update(deltaSeconds, beforeRender?)` | advances, poses, then renders (delta clamped to 0–0.1 s) |
@@ -324,10 +343,11 @@ const handle = mountCharacter({
 ```
 
 Full options: `canvas` (required), `three` (required), `gltfLoader` +
-`modelBaseUrl` **or** `loadModel`, `model`, `skinUrl`, `capeUrl`, `light`,
-`transparent`, `fieldOfView`, `cameraPosition`, `cameraTarget`, `width`,
-`height`, `pixelRatio`, `autoResize` (default `true`), `animate` (default
-`true`), `onReady`, `onError`, `onFrame`.
+`modelBaseUrl` **or** `loadModel`, `model`, `skinUrl`, `capeUrl`,
+`heldItemUrl`, `camera`, `groundShadow`, `light`, `transparent`,
+`fieldOfView`, `cameraPosition`, `cameraTarget`, `width`, `height`,
+`pixelRatio`, `autoResize` (default `true`), `animate` (default `true`),
+`onReady`, `onError`, `onFrame`.
 
 Handle:
 
@@ -339,6 +359,8 @@ Handle:
 | `disposed` | teardown happened |
 | `setSkin(source)` | URL or texture; owns what it loads |
 | `setCape(source \| null)` | URL, texture or `null` to remove |
+| `setHeldItem(source \| null)` | URL, texture or `null` to remove |
+| `setCamera(config \| preset)` | camera move |
 | `setModel(model)` | classic/slim swap |
 | `play(clip, options?)` | clip playback |
 | `setMotion(motion)` | procedural pose |
@@ -358,7 +380,7 @@ browser). `setup`: `{ three, gltfLoader?, loadModel?, modelBaseUrl?, light? }`.
 
 `<dzbot-character>`:
 
-- Attributes: `model`, `skin`, `cape`, `clip`, `motion` (JSON
+- Attributes: `model`, `skin`, `cape`, `item`, `clip`, `motion` (JSON
   `CharacterMotion`), `paused`, `light` (read on connect).
 - Properties: `mount`, `character`.
 - Methods: `play`, `setSkin`, `setCape`, `setModel`, `setMotion`.

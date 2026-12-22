@@ -14,6 +14,15 @@ export interface CharacterSceneConfig {
   cameraTarget: readonly [number, number, number];
   light: "neutral" | "brand";
   transparent: boolean;
+  /** Desenha a sombra de contato no chão. */
+  groundShadow: boolean;
+}
+
+/** Um pedido de câmera que pode mudar só parte do enquadramento. */
+export interface CharacterCameraConfig {
+  position?: readonly [number, number, number];
+  target?: readonly [number, number, number];
+  fieldOfView?: number;
 }
 
 export interface CharacterSceneSize {
@@ -55,6 +64,10 @@ export interface CharacterSceneAdapter<TScene, TModel, TTexture> {
   update(scene: TScene, model: TModel, deltaSeconds: number): void;
   render(scene: TScene, model: TModel): void;
   resize(scene: TScene, size: CharacterSceneSize): void;
+  /** Opcional: item na mão direita (null limpa). */
+  setHeldItem?(model: TModel, texture: TTexture | null): void;
+  /** Opcional: move a câmera do enquadramento. */
+  setCamera?(scene: TScene, config: CharacterCameraConfig): void;
   disposeModel(model: TModel): void;
   disposeScene(scene: TScene): void;
   getSceneObjects?(scene: TScene): {

@@ -5,8 +5,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  CAMERA_PRESETS,
   createCharacterScene,
   createGltfModelLoader,
+  createThreeCharacterAdapter,
   loadCharacterTexture,
   mountCharacter,
 } from "../dist/browser.js";
@@ -360,21 +362,49 @@ class FakeRenderer {
   dispose() { this.disposed = true; }
 }
 
+class FakePlaneGeometry {
+  constructor(width, height) { this.size = [width, height]; }
+  dispose() { this.disposed = true; }
+}
+
+class FakeDataTexture {
+  constructor(data, width, height, format) {
+    this.data = data;
+    this.size = [width, height];
+    this.format = format;
+  }
+  dispose() { this.disposed = true; }
+}
+
+class FakeMeshObject extends FakeObject3D {
+  constructor(geometry, material) {
+    super("");
+    this.isMesh = true;
+    this.geometry = geometry;
+    this.material = material;
+  }
+}
+
 function fakeThreeNamespace() {
   return {
     Scene: FakeObject3D,
     PerspectiveCamera: class extends FakeObject3D {
-      constructor() {
+      constructor(fov = 32) {
         super("camera");
         this.aspect = 1;
+        this.fov = fov;
       }
-      lookAt() {}
+      lookAt(x, y, z) { this.lookAtPoint = [x, y, z]; }
       updateProjectionMatrix() { this.projectionUpdated = true; }
     },
     WebGLRenderer: FakeRenderer,
     AmbientLight: class extends FakeObject3D {},
     DirectionalLight: class extends FakeObject3D {},
     MeshLambertMaterial: FakeMaterial,
+    MeshBasicMaterial: FakeMaterial,
+    Mesh: FakeMeshObject,
+    PlaneGeometry: FakePlaneGeometry,
+    DataTexture: FakeDataTexture,
     Euler: FakeEuler,
     Quaternion: FakeQuaternion,
     AnimationMixer: FakeMixer,
@@ -385,6 +415,8 @@ function fakeThreeNamespace() {
     NearestFilter: 1006,
     SRGBColorSpace: "srgb",
     FrontSide: 0,
+    DoubleSide: 2,
+    RGBAFormat: 1023,
     LoopRepeat: 2201,
     LoopOnce: 2200,
   };
@@ -478,4 +510,97 @@ test("mountCharacter refuses an incomplete setup instead of failing later", () =
     () => mountCharacter({ canvas: {}, three: fakeThreeNamespace(), loadModel: async () => ({}) }),
     /canvas HTML/,
   );
+});
+
+test("the camera preset catalog is exported", () => {
+  assert.deepEqual(Object.keys(CAMERA_PRESETS).sort(), [
+    "busto",
+    "corpo-inteiro",
+    "costas",
+    "voo",
+  ]);
+  assert.equal(CAMERA_PRESETS["corpo-inteiro"].fieldOfView, 32);
+});
+
+function cenaFalsa(configuracao = {}) {
+  const root = fakeModel().scene;
+  const adapter = createThreeCharacterAdapter(fakeThreeNamespace(), {
+    canvas: {},
+    width: 100,
+    height: 100,
+    loadModel: async () => ({ scene: root, animations: [] }),
+  });
+  const character = createCharacterScene(adapter, configuracao);
+  return { character, root };
+}
+
+test("held item lives on the right arm, survives skin changes and is removed", async () => {
+  const { character, root } = cenaFalsa();
+  await character.ready;
+
+  character.setHeldItem({ id: "item" });
+  const braco = root.getObjectByName("Right_Arm");
+  const item = braco.children.find((child) => child.name === "HeldItem");
+  assert.ok(item, "o item é filho do braço");
+  assert.equal(item.material.map.id, "item");
+
+  character.setSkin({ id: "skin" });
+  assert.equal(item.material.map.id, "item", "a skin não pinta o item");
+
+  const material = item.material;
+  character.setHeldItem(null);
+  assert.equal(braco.children.includes(item), false);
+  assert.equal(material.disposed, true);
+  character.dispose();
+});
+
+test("held item requested before the model loads is applied on attach", async () => {
+  const root = fakeModel().scene;
+  const adapter = createThreeCharacterAdapter(fakeThreeNamespace(), {
+    canvas: {},
+    loadModel: async () => ({ scene: root, animations: [] }),
+  });
+  const character = createCharacterScene(adapter, {});
+  character.setHeldItem({ id: "cedo" });
+  await character.ready;
+  const braco = root.getObjectByName("Right_Arm");
+  assert.ok(braco.children.some((child) => child.name === "HeldItem"));
+  character.dispose();
+});
+
+test("camera presets and partial camera moves reach the renderer", async () => {
+  const { character } = cenaFalsa();
+  await character.ready;
+  const camera = character.sceneObjects.camera;
+
+  character.setCamera("busto");
+  assert.deepEqual(
+    [camera.position.x, camera.position.y, camera.position.z],
+    [0, 1.34, 2.55],
+  );
+  assert.deepEqual(camera.lookAtPoint, [0, 1.33, 0]);
+  assert.equal(camera.fov, 32);
+
+  character.setCamera({ fieldOfView: 50 });
+  assert.equal(camera.fov, 50);
+  assert.equal(camera.projectionUpdated, true);
+  character.dispose();
+});
+
+test("ground shadow is one generated mesh, disposed with the scene", async () => {
+  const { character } = cenaFalsa({ groundShadow: true });
+  await character.ready;
+  const cena = character.sceneObjects.scene;
+  const sombra = cena.children.find((child) => child.name === "GroundShadow");
+  assert.ok(sombra, "a sombra entra na cena");
+  assert.equal(sombra.rotation.x, -Math.PI / 2);
+  assert.equal(sombra.material.transparent, true);
+  assert.equal(sombra.material.depthWrite, false);
+  const geometria = sombra.geometry;
+  const material = sombra.material;
+
+  character.dispose();
+  assert.equal(cena.children.includes(sombra), false);
+  assert.equal(geometria.disposed, true);
+  assert.equal(material.disposed, true);
 });

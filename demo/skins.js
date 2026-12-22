@@ -83,5 +83,34 @@
     return canvas.toDataURL("image/png");
   }
 
-  global.DemoSkin = { paintSkin, paintCape };
+  function paintItem(seed = Math.random() * 1e9) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 16;
+    canvas.height = 16;
+    const g = canvas.getContext("2d");
+    const random = randomizer(seed);
+    const pick = (list) => list[Math.floor(random() * list.length)];
+    const lamina = pick(["#cbd5e1", "#e2e8f0", "#a5b4fc", "#fca5a5"]);
+    const cabo = pick(["#6b4a2b", "#3f3f46", "#7c2d12"]);
+    const guarda = pick(["#eab308", "#f59e0b", "#94a3b8"]);
+
+    // cabo
+    g.fillStyle = cabo;
+    g.fillRect(2, 12, 3, 3);
+    g.fillRect(1, 14, 2, 1);
+    // guarda
+    g.fillStyle = guarda;
+    g.fillRect(1, 10, 6, 2);
+    // lâmina diagonal grossa
+    for (let passo = 0; passo < 8; passo += 1) {
+      g.fillStyle = passo < 3 ? "#ffffff" : lamina;
+      g.fillRect(5 + passo, 9 - passo, 2, 3);
+    }
+    // contorno escuro para separar do fundo
+    g.fillStyle = "rgba(0,0,0,0.35)";
+    g.fillRect(4, 10, 1, 3);
+    return canvas.toDataURL("image/png");
+  }
+
+  global.DemoSkin = { paintSkin, paintCape, paintItem };
 })(window);

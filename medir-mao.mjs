@@ -1,0 +1,20 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { readFileSync } from "node:fs";
+const bytes = readFileSync("assets/classic-player.glb");
+const loader = new GLTFLoader();
+loader.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", (gltf) => {
+  const root = gltf.scene;
+  root.updateMatrixWorld(true);
+  const braco = root.getObjectByName("Right_Arm");
+  const malha = root.getObjectByName("Right_Arm_2");
+  const v = new THREE.Vector3();
+  console.log("pivô do braço (mundo):", braco.getWorldPosition(v).toArray().map(n => +n.toFixed(3)));
+  console.log("pivô da malha do braço (mundo):", malha.getWorldPosition(v).toArray().map(n => +n.toFixed(3)));
+  const caixa = new THREE.Box3().setFromObject(malha);
+  console.log("caixa da malha do braço:", caixa.min.toArray().map(n => +n.toFixed(3)), "→", caixa.max.toArray().map(n => +n.toFixed(3)));
+  const cabeca = root.getObjectByName("Head");
+  console.log("pivô da cabeça (mundo):", cabeca.getWorldPosition(v).toArray().map(n => +n.toFixed(3)));
+  const perna = root.getObjectByName("Right_Leg");
+  console.log("pivô da perna (mundo):", perna.getWorldPosition(v).toArray().map(n => +n.toFixed(3)));
+});

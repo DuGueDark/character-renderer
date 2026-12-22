@@ -320,6 +320,24 @@
         </div>
 
         <div class="campo">
+          <b>Câmera</b>
+          <div class="linha" id="cameras">
+            <button data-camera="corpo-inteiro" aria-pressed="true">corpo inteiro</button>
+            <button data-camera="busto" aria-pressed="false">busto</button>
+            <button data-camera="voo" aria-pressed="false">voo</button>
+            <button data-camera="costas" aria-pressed="false">costas</button>
+          </div>
+        </div>
+
+        <div class="campo">
+          <b>Item na mão</b>
+          <div class="linha">
+            <button id="item-sorte">Outro item</button>
+            <button id="item-remover">Remover item</button>
+          </div>
+        </div>
+
+        <div class="campo">
           <span class="etiqueta">O tamanho do canvas é medido pelo CSS: redimensione a janela para ver o <code>ResizeObserver</code> agir.</span>
         </div>
       </section>
@@ -403,6 +421,9 @@
             <ul class="lista">
               <li>Adaptador para Three.js 0.128 → 0.186, sem empacotar three.</li>
               <li>Skin, capa, clipes e pose procedural na mesma cena.</li>
+              <li>Item na mão preso ao osso do braço (acompanha a pose).</li>
+              <li>Câmera por preset: corpo inteiro, busto, voo e costas.</li>
+              <li>Sombra de contato opcional, gerada em código.</li>
               <li>Clipes com velocidade ajustável (0,1× a 4×).</li>
               <li>Redimensionamento com pixel ratio limitado (0,5–2).</li>
               <li><code>mountCharacter</code>: laço de rAF, <code>ResizeObserver</code>, captura PNG.</li>
@@ -461,6 +482,7 @@
         const palco = document.getElementById("palco");
         const skinPadrao = paintDemoSkin(7);
         const capaPadrao = paintDemoCape(0.55);
+        const itemPadrao = window.DemoSkin.paintItem(3);
 
         function criarCena() {
           const inicio = performance.now();
@@ -470,6 +492,9 @@
             light: luz,
             skinUrl: skinPadrao,
             capeUrl: capaPadrao,
+            heldItemUrl: itemPadrao,
+            camera: "corpo-inteiro",
+            groundShadow: true,
             onReady: () => {
               log(`cena pronta em ${(performance.now() - inicio).toFixed(0)} ms`, "ok");
               document.getElementById("hud-modelo").textContent = `modelo: ${handle.character.modelAsset.variant}`;
@@ -618,6 +643,23 @@
           handle.dispose();
           observador = criarCena();
           log(`cena recriada com luz ${luz}`, "ok");
+        });
+
+        /* ── câmera e item na mão ── */
+        for (const botao of document.querySelectorAll("[data-camera]")) {
+          botao.addEventListener("click", () => {
+            handle.setCamera(botao.dataset.camera);
+            for (const outro of document.querySelectorAll("[data-camera]")) {
+              outro.setAttribute("aria-pressed", String(outro === botao));
+            }
+            log(`câmera: ${botao.dataset.camera}`);
+          });
+        }
+        document.getElementById("item-sorte").addEventListener("click", () => {
+          handle.setHeldItem(window.DemoSkin.paintItem()).then(() => log("item trocado", "ok"));
+        });
+        document.getElementById("item-remover").addEventListener("click", () => {
+          handle.setHeldItem(null).then(() => log("item removido", "ok"));
         });
 
         /* ── captura ── */

@@ -7,6 +7,7 @@ import {
 } from "../assets/character-models.js";
 import { computarPoseDoPersonagem } from "../animation/vanilla.js";
 import type {
+  CharacterCameraConfig,
   CharacterClipOptions,
   CharacterMotion,
   CharacterSceneAdapter,
@@ -21,7 +22,29 @@ export interface CreateCharacterSceneOptions {
   fieldOfView?: number;
   cameraPosition?: readonly [number, number, number];
   cameraTarget?: readonly [number, number, number];
+  /** Desenha a sombra de contato no chão. Padrão: false. */
+  groundShadow?: boolean;
 }
+
+/**
+ * Enquadramentos prontos.
+ *
+ * São os mesmos números já usados nas prévias do site (corpo inteiro, busto,
+ * voo), mais uma vista de costas — a única que mostra as asas de elytra, já
+ * que a pose de planagem aponta o corpo para longe da câmera frontal.
+ */
+export const CAMERA_PRESETS = {
+  "corpo-inteiro": {
+    position: [0, 1.12, 4.9],
+    target: [0, 1.02, 0],
+    fieldOfView: 32,
+  },
+  busto: { position: [0, 1.34, 2.55], target: [0, 1.33, 0], fieldOfView: 32 },
+  voo: { position: [0, 1.12, 5.4], target: [0, 1.02, 0], fieldOfView: 36 },
+  costas: { position: [0, 1.3, -4.4], target: [0, 1.1, 0], fieldOfView: 34 },
+} as const satisfies Record<string, Required<CharacterCameraConfig>>;
+
+export type CameraPreset = keyof typeof CAMERA_PRESETS;
 
 const DEFAULT_CONFIG = {
   fieldOfView: 32,
@@ -29,6 +52,7 @@ const DEFAULT_CONFIG = {
   cameraTarget: [0, 1.02, 0] as const,
   light: "neutral" as const,
   transparent: true,
+  groundShadow: false,
 };
 
 /**
@@ -72,8 +96,10 @@ export class CharacterScene<TScene, TModel, TTexture> {
   private model: TModel | null = null;
   private skin: TTexture | null = null;
   private cape: TTexture | null = null;
+  private heldItem: TTexture | null = null;
   private hasSkin = false;
   private hasCape = false;
+  private hasHeldItem = false;
   private selectedClip: CharacterClip | null = null;
   private clipOptions: Required<CharacterClipOptions> = {
     repeat: true,
@@ -173,6 +199,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
     try {
       if (this.hasSkin && this.skin !== null) this.adapter.setSkin(loaded, this.skin);
       if (this.hasCape) this.adapter.setCape(loaded, this.cape);
+      if (this.hasHeldItem) this.adapter.setHeldItem?.(loaded, this.heldItem);
       if (this.selectedClip && reaplicarClipe) {
         const played = this.adapter.playClip(
           this.scene,
@@ -227,6 +254,24 @@ export class CharacterScene<TScene, TModel, TTexture> {
     this.cape = texture;
     this.hasCape = true;
     if (this.model) this.adapter.setCape(this.model, texture);
+  }
+
+  /** Item na mão direita (null limpa). Vale antes ou depois da carga. */
+  setHeldItem(texture: TTexture | null): void {
+    if (this.disposed) return;
+    this.heldItem = texture;
+    this.hasHeldItem = true;
+    if (this.model) this.adapter.setHeldItem?.(this.model, texture);
+  }
+
+  /**
+   * Move a câmera: um enquadramento pronto (`CAMERA_PRESETS`) ou campos
+   * parciais. Adaptadores sem `setCamera` ignoram em silêncio.
+   */
+  setCamera(config: CharacterCameraConfig | CameraPreset): void {
+    if (this.disposed) return;
+    const resolvido = typeof config === "string" ? CAMERA_PRESETS[config] : config;
+    this.adapter.setCamera?.(this.scene, resolvido);
   }
 
   async playAnimation(
@@ -321,6 +366,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
     this.adapter.disposeScene(this.scene);
     this.skin = null;
     this.cape = null;
+    this.heldItem = null;
     this.motion = null;
   }
 }
@@ -333,6 +379,7 @@ export function createCharacterScene<TScene, TModel, TTexture>(
 }
 
 export type {
+  CharacterCameraConfig,
   CharacterMotion,
   CharacterSceneAdapter,
   CharacterSceneConfig,
