@@ -23,7 +23,17 @@ export {
   type ThreeCharacterAdapterOptions,
   type ThreeCharacterModel,
   type ThreeCharacterModelLoader,
+  type ThreeSceneContext,
 } from "./three/three-adapter.js";
+
+export {
+  createGltfModelLoader,
+  loadCharacterTexture,
+  type CharacterTextureOptions,
+  type GltfLoaderConstructor,
+  type GltfLoaderPort,
+  type GltfResult,
+} from "./three/loaders.js";
 
 export type {
   CharacterClipOptions,

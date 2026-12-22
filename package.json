@@ -1,9 +1,11 @@
 {
   "name": "@duguedark/character-renderer",
-  "version": "0.1.0",
-  "description": "Reusable, adapter-driven Minecraft character scenes",
+  "version": "0.2.0",
+  "description": "Reusable, adapter-driven Minecraft character scenes for any host: vanilla pose math, clip playback, skin/cape, and a Three.js adapter that runs in Node or straight in the browser.",
   "license": "MIT",
+  "author": "DuGueDark",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/cjs/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,6 +14,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/cjs/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js",
+      "require": "./dist/cjs/browser.js"
     },
     "./animation": {
       "types": "./dist/animation/vanilla.d.ts",
@@ -28,11 +35,18 @@
       "import": "./dist/three/three-adapter.js",
       "require": "./dist/cjs/three/three-adapter.js"
     },
-    "./assets/*": "./assets/*"
+    "./bundle": "./dist/browser/character-renderer.js",
+    "./bundle/module": "./dist/browser/character-renderer.module.js",
+    "./bundle/standalone": "./dist/browser/character-renderer.standalone.js",
+    "./assets/*": "./assets/*",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "assets",
+    "demo",
+    "docs",
+    "CAPACIDADES.md",
     "LICENSE",
     "NOTICE.md"
   ],
@@ -44,19 +58,41 @@
   "bugs": {
     "url": "https://github.com/DuGueDark/character-renderer/issues"
   },
+  "keywords": [
+    "minecraft",
+    "character",
+    "renderer",
+    "three",
+    "threejs",
+    "skin",
+    "cape",
+    "animation",
+    "glb",
+    "gltf",
+    "browser",
+    "web-component"
+  ],
   "engines": {
-    "node": ">=22"
+    "node": ">=18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.cjs.json && node scripts/mark-cjs.mjs",
-    "prepare": "npm run build",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.cjs.json && node scripts/mark-cjs.mjs && node scripts/build-browser.mjs",
+    "build:types": "tsc -p tsconfig.json",
+    "build:browser": "node scripts/build-browser.mjs",
     "test": "npm run build && node --test test/*.spec.mjs",
     "prepublishOnly": "npm run test"
   },
   "peerDependencies": {
     "three": ">=0.128.0 <0.187.0"
   },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "esbuild": "^0.28.0",
+    "three": "^0.186.0",
     "typescript": "^6.0.0"
   },
   "publishConfig": {

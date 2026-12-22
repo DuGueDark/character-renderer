@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>character-renderer · tudo o que ele faz</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --fundo: #0b0d13;
+        --cartao: #12151d;
+        --borda: #252b38;
+        --texto: #e8ecf4;
+        --fraco: #98a2b6;
+        --acento: #7c9cff;
+        --acento-2: #b78cff;
+        --ok: #4ade80;
+        --erro: #f87171;
+        font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(1100px 500px at 12% -8%, #1b2450 0%, transparent 60%),
+          radial-gradient(900px 420px at 92% 4%, #2a1745 0%, transparent 55%),
+          var(--fundo);
+        color: var(--texto);
+      }
+      header {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 48px 24px 12px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: clamp(28px, 4vw, 44px);
+        letter-spacing: -0.03em;
+      }
+      h1 span {
+        background: linear-gradient(90deg, var(--acento), var(--acento-2));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      header p { color: var(--fraco); margin: 0; max-width: 70ch; line-height: 1.5; }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 24px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+        gap: 20px;
+      }
+      @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+      .cartao {
+        background: color-mix(in srgb, var(--cartao) 92%, transparent);
+        border: 1px solid var(--borda);
+        border-radius: 14px;
+        padding: 18px;
+        box-shadow: 0 12px 30px rgb(0 0 0 / 35%);
+      }
+      .cartao h2 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--fraco);
+      }
+      .cartao h2 b { color: var(--texto); }
+      .palco {
+        position: relative;
+        border-radius: 12px;
+        overflow: hidden;
+        background:
+          radial-gradient(420px 260px at 50% 0%, #232c4a 0%, transparent 70%),
+          linear-gradient(180deg, #10131c, #0a0c11);
+        border: 1px solid var(--borda);
+      }
+      canvas { display: block; width: 100%; height: 460px; }
+      .hud {
+        position: absolute;
+        inset: auto 10px 10px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        font-size: 11px;
+        color: var(--fraco);
+        pointer-events: none;
+      }
+      .hud span {
+        background: rgb(6 8 12 / 70%);
+        border: 1px solid var(--borda);
+        border-radius: 999px;
+        padding: 3px 8px;
+        backdrop-filter: blur(4px);
+      }
+      .linha { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+      button, label.botao {
+        font: inherit;
+        font-size: 12px;
+        color: var(--texto);
+        background: #1a1f2b;
+        border: 1px solid var(--borda);
+        border-radius: 8px;
+        padding: 7px 10px;
+        cursor: pointer;
+        transition: background 0.15s, border-color 0.15s, transform 0.05s;
+      }
+      button:hover, label.botao:hover { background: #232a3a; border-color: #3a455c; }
+      button:active, label.botao:active { transform: translateY(1px); }
+      button[aria-pressed="true"] {
+        background: linear-gradient(180deg, #2b3a6b, #22305a);
+        border-color: var(--acento);
+      }
+      button.perigo { border-color: #5b2a2e; }
+      button.perigo:hover { background: #34191d; }
+      select, input[type="range"] { width: 100%; }
+      select {
+        font: inherit;
+        font-size: 12px;
+        color: var(--texto);
+        background: #161b26;
+        border: 1px solid var(--borda);
+        border-radius: 8px;
+        padding: 7px 8px;
+      }
+      .campo { display: grid; gap: 4px; margin-top: 12px; font-size: 12px; color: var(--fraco); }
+      .campo b { color: var(--texto); font-weight: 600; }
+      .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+      .checks { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 12px; font-size: 12px; }
+      .checks label { display: inline-flex; align-items: center; gap: 6px; color: var(--texto); cursor: pointer; }
+      input[type="checkbox"] { accent-color: var(--acento); }
+      .log {
+        margin-top: 12px;
+        max-height: 92px;
+        overflow: auto;
+        font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: var(--fraco);
+        border-top: 1px dashed var(--borda);
+        padding-top: 8px;
+      }
+      .log .ok { color: var(--ok); }
+      .log .erro { color: var(--erro); }
+      .capas { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+      .capas figure { margin: 0; text-align: center; font-size: 11px; color: var(--fraco); }
+      .capas img {
+        width: 120px;
+        height: 160px;
+        object-fit: contain;
+        image-rendering: pixelated;
+        border: 1px solid var(--borda);
+        border-radius: 8px;
+        background: #0a0c11;
+      }
+      .lista { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+      .lista li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; }
+      .lista li::before {
+        content: "✓";
+        color: var(--ok);
+        font-weight: 700;
+        flex: none;
+        margin-top: 1px;
+      }
+      .lista small { color: var(--fraco); }
+      code {
+        font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+        background: #0d1017;
+        border: 1px solid var(--borda);
+        border-radius: 5px;
+        padding: 1px 5px;
+      }
+      pre {
+        margin: 10px 0 0;
+        padding: 12px;
+        overflow: auto;
+        background: #0a0c11;
+        border: 1px solid var(--borda);
+        border-radius: 10px;
+        font: 11.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: #c7d2e5;
+      }
+      dzbot-character { width: 100%; height: 320px; }
+      .duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+      @media (max-width: 520px) { .duas { grid-template-columns: 1fr; } canvas { height: 360px; } }
+      .etiqueta { font-size: 11px; color: var(--fraco); margin: 2px 0 6px; }
+      .rodape {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 4px 24px 48px;
+        color: var(--fraco);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1><span>character-renderer</span> · tudo o que ele faz</h1>
+      <p>
+        Página de demonstração do <code>@duguedark/character-renderer</code>: cada
+        controle abaixo chama a API de verdade do pacote. A coluna da esquerda é a
+        cena imperativa (<code>mountCharacter</code>); a direita, os controles; logo
+        abaixo, o mesmo renderizador como <code>&lt;dzbot-character&gt;</code>.
+      </p>
+    </header>
+
+    <main>
+      <section class="cartao">
+        <h2>1 · Cena imperativa <b>· mountCharacter</b></h2>
+        <div class="palco">
+          <canvas id="palco" aria-label="Personagem 3D"></canvas>
+          <div class="hud" id="hud">
+            <span id="hud-modelo">modelo: classic</span>
+            <span id="hud-clipe">clipe: idle</span>
+            <span id="hud-tempo">0,0 s</span>
+            <span id="hud-tamanho">0×0</span>
+          </div>
+        </div>
+        <div class="linha">
+          <button id="capturar">Capturar PNG</button>
+          <button id="remontar" class="perigo">Descartar + remontar</button>
+        </div>
+        <div class="capas" id="capas"></div>
+        <div class="log" id="log" aria-live="polite"></div>
+      </section>
+
+      <section class="cartao">
+        <h2>2 · Controles</h2>
+
+        <div class="campo">
+          <label for="modelo"><b>Modelo</b> (troca a quente com <code>setModel</code>)</label>
+          <select id="modelo">
+            <option value="classic">classic (4px de braço)</option>
+            <option value="slim">slim (3px de braço)</option>
+          </select>
+        </div>
+
+        <div class="campo">
+          <b>Clipes do GLB</b>
+          <div class="linha" id="clipes"></div>
+        </div>
+
+        <div class="campo">
+          <b>Skin</b>
+          <div class="linha">
+            <label class="botao">Enviar PNG<input id="skin-arquivo" type="file" accept="image/png" hidden /></label>
+            <button id="skin-aleatoria">Gerar skin aleatória</button>
+          </div>
+        </div>
+
+        <div class="campo">
+          <b>Capa</b>
+          <div class="linha">
+            <label class="botao">Enviar PNG<input id="capa-arquivo" type="file" accept="image/png" hidden /></label>
+            <button id="capa-remover">Remover capa</button>
+          </div>
+        </div>
+
+        <div class="campo">
+          <b>Movimento procedural</b> (a matemática vanilla)
+          <div class="grade" id="movimento">
+            <label>velocidade <b data-valor="velocidade">0,0</b>
+              <input type="range" data-campo="velocidade" min="0" max="5" step="0.05" value="0" />
+            </label>
+            <label>pitch <b data-valor="pitch">0,00</b>
+              <input type="range" data-campo="pitch" min="-1.4" max="1.4" step="0.01" value="0" />
+            </label>
+            <label>yaw da cabeça <b data-valor="headYaw">0,00</b>
+              <input type="range" data-campo="headYaw" min="-3.14" max="3.14" step="0.01" value="0" />
+            </label>
+            <label>yaw do corpo <b data-valor="bodyYaw">0,00</b>
+              <input type="range" data-campo="bodyYaw" min="-3.14" max="3.14" step="0.01" value="0" />
+            </label>
+            <label>referência <b data-valor="yawReferencia">0,00</b>
+              <input type="range" data-campo="yawReferencia" min="-3.14" max="3.14" step="0.01" value="0" />
+            </label>
+          </div>
+          <div class="checks">
+            <label><input type="checkbox" data-campo="noAr" /> no ar</label>
+            <label><input type="checkbox" data-campo="planando" /> planando (elytra)</label>
+            <label><input type="checkbox" data-campo="voandoCriativo" /> voo criativo</label>
+            <label><input type="checkbox" data-campo="agachado" /> agachado</label>
+          </div>
+          <div class="linha">
+            <button id="clipe-modo">Voltar aos clipes</button>
+          </div>
+        </div>
+
+        <div class="campo">
+          <label for="luz"><b>Luz</b> (recria a cena)</label>
+          <select id="luz">
+            <option value="neutral">neutral</option>
+            <option value="brand">brand</option>
+          </select>
+        </div>
+
+        <div class="campo">
+          <span class="etiqueta">O tamanho do canvas é medido pelo CSS: redimensione a janela para ver o <code>ResizeObserver</code> agir.</span>
+        </div>
+      </section>
+
+      <section class="cartao" style="grid-column: 1 / -1">
+        <h2>3 · Web Component <b>· &lt;dzbot-character&gt;</b></h2>
+        <p class="etiqueta">
+          O mesmo renderizador como elemento HTML, com atributos reativos
+          (<code>model</code>, <code>skin</code>, <code>cape</code>, <code>clip</code>,
+          <code>motion</code>, <code>paused</code>) e eventos
+          <code>character-ready</code> / <code>character-error</code>.
+        </p>
+        <div class="duas">
+          <dzbot-character id="elemento" clip="idle"></dzbot-character>
+          <div>
+            <div class="campo">
+              <label for="clipe-elemento"><b>clip</b> do elemento</label>
+              <select id="clipe-elemento">
+                <option value="idle">idle</option>
+                <option value="idle_sub_1">idle_sub_1</option>
+                <option value="idle_sub_2">idle_sub_2</option>
+                <option value="idle_sub_3">idle_sub_3</option>
+                <option value="interact">interact</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label for="modelo-elemento"><b>model</b> do elemento</label>
+              <select id="modelo-elemento">
+                <option value="classic">classic</option>
+                <option value="slim">slim</option>
+              </select>
+            </div>
+            <div class="linha">
+              <button id="pausar-elemento">pausar</button>
+              <button id="motion-elemento">motion andando</button>
+            </div>
+            <pre>&lt;dzbot-character
+  clip="idle"
+  model="classic"
+  skin="/minha-skin.png"
+  motion='{"velocidade":3,"noAr":false}'&gt;
+&lt;/dzbot-character&gt;</pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="cartao" style="grid-column: 1 / -1">
+        <h2>4 · Tudo o que o pacote é capaz de fazer</h2>
+        <div class="duas">
+          <div>
+            <h3 style="font-size: 13px; color: var(--acento)">Núcleo (qualquer host)</h3>
+            <ul class="lista">
+              <li>Catálogo de modelos <code>classic</code>/<code>slim</code> com URL resolvida por diretório.</li>
+              <li>Download seguro do GLB: mesma origem, tamanho limitado, abortável.</li>
+              <li>Validação do GLB: sem imagens/texturas embutidas nem buffers externos.</li>
+              <li>Cena com ciclo de vida completo: <code>ready</code>, <code>update</code>, <code>resize</code>, <code>dispose</code>.</li>
+              <li>Troca de modelo a quente (<code>setModel</code>) preservando skin, capa, clipe e pose.</li>
+              <li>Skin e capa aplicáveis antes do modelo terminar de carregar.</li>
+              <li>Clipes nomeados do GLB: <code>idle</code>, <code>idle_sub_1..3</code>, <code>interact</code> com fade e repetição.</li>
+              <li>Contrato de adaptador: qualquer motor 3D (ou 2D) se pluga sem tocar no núcleo.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 style="font-size: 13px; color: var(--acento-2)">Animação procedural (vanilla)</h3>
+            <ul class="lista">
+              <li>Passo e corrida pela velocidade real (amplitude em raiz, cadência com teto).</li>
+              <li>Pose de queda, voo criativo e elytra (planando).</li>
+              <li>Agachar (quadril desce, corpo inclina, pernas abrem).</li>
+              <li>Cabeça segue o pitch; corpo segue a cabeça com gatilho de 30° e teto de 75°.</li>
+              <li>Respiração parada e balanço de braços/pernas independentes.</li>
+              <li>Suavização exponencial sem depender da taxa de quadros.</li>
+              <li>Funções puras exportadas para testar e reaproveitar a matemática.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 style="font-size: 13px; color: var(--acento)">Três.js (injetado)</h3>
+            <ul class="lista">
+              <li>Adaptador para Three.js 0.128 → 0.186, sem empacotar three.</li>
+              <li>Skin, capa, clipes e pose procedural na mesma cena.</li>
+              <li>Redimensionamento com pixel ratio limitado (0,5–2).</li>
+              <li><code>mountCharacter</code>: laço de rAF, <code>ResizeObserver</code>, captura PNG.</li>
+              <li><code>loadCharacterTexture</code>: flipY falso, nearest, sRGB, sem mipmaps.</li>
+              <li><code>createGltfModelLoader</code>: GLTFLoader + download seguro.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 style="font-size: 13px; color: var(--acento-2)">Web direto</h3>
+            <ul class="lista">
+              <li>Entrada ESM pronta para navegador (<code>./browser</code>).</li>
+              <li>Bundle IIFE <code>DzBotCharacter</code> (three injetado, 20 KB).</li>
+              <li>Bundle standalone de 1 MB com three, GLTFLoader e os dois GLBs embutidos.</li>
+              <li>Web Component <code>&lt;dzbot-character&gt;</code> com atributos reativos.</li>
+              <li>Eventos <code>character-ready</code> e <code>character-error</code>.</li>
+              <li>Funciona sem bundler: um <code>&lt;script&gt;</code> e um canvas.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="rodape">
+      Modelos adaptados dos assets MIT do Zalith Launcher 2 (PetLib) · veja
+      <code>NOTICE.md</code> · nenhuma skin ou dado de jogador embutido.
+    </footer>
+
+    <script src="../dist/browser/character-renderer.standalone.js"></script>
+    <script src="./skins.js"></script>
+    <script>
+      (() => {
+        "use strict";
+        const DzBot = window.DzBotCharacter;
+        const paintDemoSkin = window.DemoSkin.paintSkin;
+        const paintDemoCape = window.DemoSkin.paintCape;
+        const logElement = document.getElementById("log");
+        const hud = {
+          modelo: document.getElementById("hud-modelo"),
+          clipe: document.getElementById("hud-clipe"),
+          tempo: document.getElementById("hud-tempo"),
+          tamanho: document.getElementById("hud-tamanho"),
+        };
+
+        function log(message, kind = "") {
+          const line = document.createElement("div");
+          if (kind) line.className = kind;
+          line.textContent = `${new Date().toLocaleTimeString("pt-BR")} · ${message}`;
+          logElement.prepend(line);
+          while (logElement.children.length > 40) logElement.lastElementChild.remove();
+        }
+
+        /* ── a cena ── */
+        let handle = null;
+        let luz = "neutral";
+        let remontagens = 0;
+        const palco = document.getElementById("palco");
+        const skinPadrao = paintDemoSkin(7);
+        const capaPadrao = paintDemoCape(0.55);
+
+        function criarCena() {
+          const inicio = performance.now();
+          handle = DzBot.mountCharacter({
+            canvas: palco,
+            model: "classic",
+            light: luz,
+            skinUrl: skinPadrao,
+            capeUrl: capaPadrao,
+            onReady: () => {
+              log(`cena pronta em ${(performance.now() - inicio).toFixed(0)} ms`, "ok");
+              document.getElementById("hud-modelo").textContent = `modelo: ${handle.character.modelAsset.variant}`;
+            },
+            onError: (error) => log(`erro: ${error?.message ?? error}`, "erro"),
+            onFrame: (_delta, elapsed) => {
+              hud.tempo.textContent = `${elapsed.toFixed(1)} s`;
+            },
+          });
+          atualizarTamanho();
+          const ro = new ResizeObserver(atualizarTamanho);
+          ro.observe(palco);
+          return ro;
+        }
+        let observador = criarCena();
+
+        function atualizarTamanho() {
+          hud.tamanho.textContent = `${palco.clientWidth}×${palco.clientHeight}`;
+        }
+
+        /* ── clipes ── */
+        const clipes = ["idle", "idle_sub_1", "idle_sub_2", "idle_sub_3", "interact"];
+        const containerClipes = document.getElementById("clipes");
+        const botoesClipe = new Map();
+        for (const clipe of clipes) {
+          const botao = document.createElement("button");
+          botao.textContent = clipe;
+          botao.setAttribute("aria-pressed", "false");
+          botao.addEventListener("click", () => {
+            void handle.play(clipe).then((ok) => {
+              if (!ok) return log(`clipe ${clipe} não existe no modelo`, "erro");
+              for (const [nome, outro] of botoesClipe) {
+                outro.setAttribute("aria-pressed", String(nome === clipe));
+              }
+              hud.clipe.textContent = `clipe: ${clipe}`;
+            });
+          });
+          botoesClipe.set(clipe, botao);
+          containerClipes.append(botao);
+        }
+        botoesClipe.get("idle").setAttribute("aria-pressed", "true");
+
+        /* ── controles de movimento ── */
+        const motion = {};
+        const labels = document.querySelectorAll("[data-valor]");
+        const aplicarMovimento = () => {
+          for (const label of labels) {
+            const campo = label.dataset.valor;
+            const valor = motion[campo] ?? 0;
+            label.textContent = typeof valor === "boolean"
+              ? (valor ? "sim" : "não")
+              : Number(valor).toFixed(2).replace(".", ",");
+          }
+          handle.setMotion({ ...motion });
+          hud.clipe.textContent = "clipe: movimento procedural";
+          for (const botao of botoesClipe.values()) botao.setAttribute("aria-pressed", "false");
+        };
+        for (const input of document.querySelectorAll("#movimento input[type=range]")) {
+          motion[input.dataset.campo] = Number(input.value);
+          input.addEventListener("input", () => {
+            motion[input.dataset.campo] = Number(input.value);
+            aplicarMovimento();
+          });
+        }
+        for (const input of document.querySelectorAll("[data-campo][type=checkbox]")) {
+          motion[input.dataset.campo] = input.checked;
+          input.addEventListener("change", () => {
+            motion[input.dataset.campo] = input.checked;
+            aplicarMovimento();
+          });
+        }
+        document.getElementById("clipe-modo").addEventListener("click", () => {
+          void handle.play("idle");
+          botoesClipe.get("idle").setAttribute("aria-pressed", "true");
+          hud.clipe.textContent = "clipe: idle";
+        });
+
+        /* ── modelo ── */
+        document.getElementById("modelo").addEventListener("change", (event) => {
+          const variante = event.target.value;
+          handle.setModel(variante).then((ok) => {
+            log(`setModel(${variante}) → ${ok}`, ok ? "ok" : "erro");
+            hud.modelo.textContent = `modelo: ${handle.character.modelAsset.variant}`;
+          });
+        });
+
+        /* ── skin / capa por arquivo ── */
+        function lerArquivo(input, aoLer) {
+          input.addEventListener("change", () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => aoLer(String(reader.result));
+            reader.readAsDataURL(file);
+          });
+        }
+        lerArquivo(document.getElementById("skin-arquivo"), (url) => {
+          handle.setSkin(url).then(() => {
+            document.getElementById("elemento").setAttribute("skin", url);
+            log("skin aplicada pelo arquivo enviado", "ok");
+          });
+        });
+        lerArquivo(document.getElementById("capa-arquivo"), (url) => {
+          handle.setCape(url).then(() => {
+            document.getElementById("elemento").setAttribute("cape", url);
+            log("capa aplicada pelo arquivo enviado", "ok");
+          });
+        });
+        document.getElementById("skin-aleatoria").addEventListener("click", () => {
+          const url = paintDemoSkin();
+          handle.setSkin(url).then(() => {
+            document.getElementById("elemento").setAttribute("skin", url);
+            log("skin de demonstração gerada", "ok");
+          });
+        });
+        document.getElementById("capa-remover").addEventListener("click", () => {
+          handle.setCape(null).then(() => {
+            document.getElementById("elemento").removeAttribute("cape");
+            log("capa removida", "ok");
+          });
+        });
+
+        /* ── luz: recria ── */
+        document.getElementById("luz").addEventListener("change", (event) => {
+          luz = event.target.value;
+          observador.disconnect();
+          handle.dispose();
+          observador = criarCena();
+          log(`cena recriada com luz ${luz}`, "ok");
+        });
+
+        /* ── captura ── */
+        document.getElementById("capturar").addEventListener("click", () => {
+          const url = handle.capture();
+          const caixa = document.getElementById("capas");
+          caixa.replaceChildren();
+          for (const [nome, data] of [["momento atual", url]]) {
+            const figure = document.createElement("figure");
+            const img = document.createElement("img");
+            img.src = data;
+            img.alt = nome;
+            const caption = document.createElement("figcaption");
+            const link = document.createElement("a");
+            link.href = data;
+            link.download = "personagem.png";
+            link.textContent = "baixar PNG";
+            caption.append(`${nome} · `, link);
+            figure.append(img, caption);
+            caixa.append(figure);
+          }
+          log(`captura ${url ? url.length : 0} caracteres`, "ok");
+        });
+
+        /* ── descartar e remontar ── */
+        document.getElementById("remontar").addEventListener("click", () => {
+          observador.disconnect();
+          handle.dispose();
+          remontagens += 1;
+          observador = criarCena();
+          log(`cena descartada e remontada (${remontagens}×)`, "ok");
+        });
+
+        /* ── o elemento ── */
+        const elemento = document.getElementById("elemento");
+        elemento.setAttribute("skin", skinPadrao);
+        elemento.setAttribute("cape", capaPadrao);
+        elemento.addEventListener("character-ready", () => log("elemento: character-ready", "ok"));
+        elemento.addEventListener("character-error", (event) =>
+          log(`elemento: erro ${event.detail?.message ?? event.detail}`, "erro"),
+        );
+        document.getElementById("clipe-elemento").addEventListener("change", (event) => {
+          elemento.setAttribute("clip", event.target.value);
+        });
+        document.getElementById("modelo-elemento").addEventListener("change", (event) => {
+          elemento.setAttribute("model", event.target.value);
+        });
+        document.getElementById("pausar-elemento").addEventListener("click", (event) => {
+          const pausado = elemento.hasAttribute("paused");
+          if (pausado) elemento.removeAttribute("paused");
+          else elemento.setAttribute("paused", "");
+          event.target.textContent = pausado ? "pausar" : "retomar";
+        });
+        document.getElementById("motion-elemento").addEventListener("click", () => {
+          elemento.setAttribute("motion", JSON.stringify({ velocidade: 3.2, t: 1.5 }));
+          log("elemento: motion andando", "ok");
+        });
+
+        /* pronto para a medição automatizada */
+        handle.ready.then(() => {
+          window.__demoReady = true;
+        });
+      })();
+    </script>
+  </body>
+</html>

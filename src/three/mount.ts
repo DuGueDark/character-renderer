@@ -1,0 +1,341 @@
+import {
+  createCharacterScene,
+  type CharacterScene,
+} from "../runtime/CharacterScene.js";
+import {
+  createThreeCharacterAdapter,
+  type ThreeCharacterModel,
+  type ThreeCharacterModelLoader,
+  type ThreeSceneContext,
+} from "./three-adapter.js";
+import {
+  createGltfModelLoader,
+  loadCharacterTexture,
+  type GltfLoaderConstructor,
+} from "./loaders.js";
+import type {
+  CharacterClip,
+  CharacterModelInput,
+} from "../assets/character-models.js";
+import type { CharacterClipOptions, CharacterMotion } from "../runtime/types.js";
+
+/** The texture type of the Three.js adapter (opaque to the core). */
+type ThreeTexture = unknown;
+
+export interface MountCharacterOptions {
+  canvas: HTMLCanvasElement;
+  /** The host's Three.js namespace (any 0.128–0.186 build). */
+  three: unknown;
+  /**
+   * GLTFLoader constructor. Together with `modelBaseUrl` it builds the default
+   * model loader; ignored when `loadModel` is given.
+   */
+  gltfLoader?: GltfLoaderConstructor;
+  /** Custom model loader (wins over `gltfLoader` + `modelBaseUrl`). */
+  loadModel?: ThreeCharacterModelLoader;
+  /** Directory that serves `classic-player.glb` and `slim-player.glb`. */
+  modelBaseUrl?: string;
+  model?: CharacterModelInput;
+  skinUrl?: string | null;
+  capeUrl?: string | null;
+  light?: "neutral" | "brand";
+  transparent?: boolean;
+  fieldOfView?: number;
+  cameraPosition?: readonly [number, number, number];
+  cameraTarget?: readonly [number, number, number];
+  /** Render size fallback when the canvas has no layout size yet. */
+  width?: number;
+  height?: number;
+  /** Defaults to the window devicePixelRatio (the adapter caps it at 2). */
+  pixelRatio?: number;
+  /** Follow the canvas layout size with a ResizeObserver. Defaults to `true`. */
+  autoResize?: boolean;
+  /** Run the requestAnimationFrame loop. Defaults to `true`. */
+  animate?: boolean;
+  onReady?: () => void;
+  onError?: (error: unknown) => void;
+  /** Called after every rendered frame (also useful for host-side overlays). */
+  onFrame?: (deltaSeconds: number, elapsedSeconds: number) => void;
+}
+
+/**
+ * Everything a page needs to drive one character. `character` stays available
+ * for the low-level API; the handle adds the browser conveniences (loop,
+ * resize, texture ownership) on top of it.
+ */
+export interface CharacterMount {
+  readonly character: CharacterScene<ThreeSceneContext, ThreeCharacterModel, ThreeTexture>;
+  readonly canvas: HTMLCanvasElement;
+  /** Resolves when the initial model is in the scene (rejects on load error). */
+  readonly ready: Promise<void>;
+  readonly disposed: boolean;
+  /** Load and apply a skin. A string is loaded with the Minecraft texture settings. */
+  setSkin(source: string | ThreeTexture): Promise<void>;
+  /** Load and apply a cape, or remove it with `null`. */
+  setCape(source: string | ThreeTexture | null): Promise<void>;
+  /** Swap classic ↔ slim keeping skin, cape, clip and motion. */
+  setModel(model: CharacterModelInput): Promise<boolean>;
+  play(clip: CharacterClip, options?: CharacterClipOptions): Promise<boolean>;
+  /** Switch to procedural motion (`null` = rest pose). */
+  setMotion(motion: CharacterMotion | null): void;
+  resize(width?: number, height?: number, pixelRatio?: number): void;
+  /** Render one frame. Defaults to a zero delta (no animation advance). */
+  render(deltaSeconds?: number): void;
+  /** (Re)start the animation loop. */
+  start(): void;
+  /** Pause the animation loop (the scene keeps its last frame). */
+  stop(): void;
+  /** PNG data URL of the current frame (renders first so the buffer is fresh). */
+  capture(type?: string, quality?: number): string | null;
+  dispose(): void;
+}
+
+interface MountWindow {
+  devicePixelRatio?: number;
+  requestAnimationFrame(callback: FrameRequestCallback): number;
+  cancelAnimationFrame(handle: number): void;
+  ResizeObserver?: typeof ResizeObserver;
+}
+
+function windowOf(canvas: HTMLCanvasElement): MountWindow {
+  return (canvas.ownerDocument?.defaultView ?? globalThis) as MountWindow;
+}
+
+function now(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function disposeTexture(texture: unknown): void {
+  (texture as { dispose?: () => void } | null)?.dispose?.();
+}
+
+/**
+ * Mount a character on a canvas with zero host plumbing.
+ *
+ * This is the "one call" layer over `createCharacterScene` +
+ * `createThreeCharacterAdapter`: it owns the render loop, the canvas resize,
+ * the skin/cape textures it loads, and nothing else. The lower-level API keeps
+ * existing for hosts that already have their own loop (as the DzBot site does).
+ */
+export function mountCharacter(options: MountCharacterOptions): CharacterMount {
+  const { canvas } = options;
+  if (
+    !canvas ||
+    typeof (canvas as { getContext?: unknown }).getContext !== "function"
+  ) {
+    throw new Error("mountCharacter precisa de um canvas HTML");
+  }
+  if (typeof options.three !== "object" || options.three === null) {
+    throw new Error("mountCharacter precisa do namespace Three.js (three)");
+  }
+
+  const modelLoader =
+    options.loadModel ??
+    (options.gltfLoader && options.modelBaseUrl
+      ? createGltfModelLoader(options.gltfLoader, options.modelBaseUrl)
+      : null);
+  if (!modelLoader) {
+    throw new Error(
+      "mountCharacter precisa de loadModel ou de gltfLoader + modelBaseUrl",
+    );
+  }
+
+  const win = windowOf(canvas);
+  const initialWidth = Math.max(
+    1,
+    options.width ?? canvas.clientWidth ?? canvas.width ?? 1,
+  );
+  const initialHeight = Math.max(
+    1,
+    options.height ?? canvas.clientHeight ?? canvas.height ?? 1,
+  );
+  const initialPixelRatio =
+    options.pixelRatio ?? (typeof win.devicePixelRatio === "number" ? win.devicePixelRatio : 1);
+
+  const adapter = createThreeCharacterAdapter(options.three, {
+    canvas,
+    width: initialWidth,
+    height: initialHeight,
+    pixelRatio: initialPixelRatio,
+    loadModel: modelLoader,
+  });
+  const character = createCharacterScene(adapter, {
+    model: options.model,
+    light: options.light,
+    transparent: options.transparent,
+    fieldOfView: options.fieldOfView,
+    cameraPosition: options.cameraPosition,
+    cameraTarget: options.cameraTarget,
+  });
+
+  let disposed = false;
+  let running = false;
+  let frameHandle: number | null = null;
+  let lastFrameTime: number | null = null;
+  let elapsed = 0;
+  const autoStart = options.animate ?? true;
+  let resizeObserver: ResizeObserver | null = null;
+  let ownedSkin: ThreeTexture | null = null;
+  let ownedCape: ThreeTexture | null = null;
+  let skinGeneration = 0;
+  let capeGeneration = 0;
+
+  const reportError = (error: unknown) => {
+    try {
+      options.onError?.(error);
+    } catch {
+      /* an error handler that throws must not kill the loop */
+    }
+  };
+
+  const frame = (timestamp: number) => {
+    if (!running || disposed) return;
+    const delta = lastFrameTime === null ? 0 : Math.max(0, (timestamp - lastFrameTime) / 1000);
+    lastFrameTime = timestamp;
+    elapsed += delta;
+    try {
+      character.update(delta);
+      options.onFrame?.(delta, elapsed);
+    } catch (error) {
+      reportError(error);
+      stopLoop();
+      return;
+    }
+    frameHandle = win.requestAnimationFrame(frame);
+  };
+
+  const startLoop = () => {
+    if (disposed || running) return;
+    running = true;
+    lastFrameTime = null;
+    frameHandle = win.requestAnimationFrame(frame);
+  };
+
+  const stopLoop = () => {
+    running = false;
+    if (frameHandle !== null) {
+      win.cancelAnimationFrame(frameHandle);
+      frameHandle = null;
+    }
+  };
+
+  const resize = (width?: number, height?: number, pixelRatio?: number) => {
+    if (disposed) return;
+    character.resize(
+      width ?? Math.max(1, canvas.clientWidth || canvas.width || initialWidth),
+      height ?? Math.max(1, canvas.clientHeight || canvas.height || initialHeight),
+      pixelRatio ??
+        options.pixelRatio ??
+        (typeof win.devicePixelRatio === "number" ? win.devicePixelRatio : 1),
+    );
+  };
+
+  const setSkin = async (source: string | ThreeTexture): Promise<void> => {
+    const generation = ++skinGeneration;
+    if (typeof source === "string") {
+      const texture = await loadCharacterTexture(options.three, source);
+      if (disposed || generation !== skinGeneration) {
+        disposeTexture(texture);
+        return;
+      }
+      character.setSkin(texture);
+      const previous = ownedSkin;
+      ownedSkin = texture;
+      disposeTexture(previous);
+      return;
+    }
+    character.setSkin(source);
+    const previous = ownedSkin;
+    ownedSkin = null;
+    disposeTexture(previous);
+  };
+
+  const setCape = async (source: string | ThreeTexture | null): Promise<void> => {
+    const generation = ++capeGeneration;
+    if (source === null) {
+      character.setCape(null);
+      const previous = ownedCape;
+      ownedCape = null;
+      disposeTexture(previous);
+      return;
+    }
+    if (typeof source === "string") {
+      const texture = await loadCharacterTexture(options.three, source);
+      if (disposed || generation !== capeGeneration) {
+        disposeTexture(texture);
+        return;
+      }
+      character.setCape(texture);
+      const previous = ownedCape;
+      ownedCape = texture;
+      disposeTexture(previous);
+      return;
+    }
+    character.setCape(source);
+    const previous = ownedCape;
+    ownedCape = null;
+    disposeTexture(previous);
+  };
+
+  resize();
+
+  character.ready.then(
+    () => {
+      if (disposed) return;
+      resize();
+      character.update(0);
+      options.onReady?.();
+      if (autoStart) startLoop();
+    },
+    (error) => {
+      if (disposed) return;
+      reportError(error);
+    },
+  );
+
+  if (options.skinUrl) void setSkin(options.skinUrl).catch(reportError);
+  if (options.capeUrl) void setCape(options.capeUrl).catch(reportError);
+
+  if ((options.autoResize ?? true) && typeof win.ResizeObserver === "function") {
+    resizeObserver = new win.ResizeObserver(() => resize());
+    resizeObserver.observe(canvas);
+  }
+
+  return {
+    character,
+    canvas,
+    ready: character.ready,
+    get disposed() {
+      return disposed;
+    },
+    setSkin,
+    setCape,
+    setModel: (model) => character.setModel(model),
+    play: (clip, clipOptions) => character.playAnimation(clip, clipOptions),
+    setMotion: (motion) => character.setProceduralMotion(motion),
+    resize,
+    render: (deltaSeconds = 0) => {
+      if (disposed) return;
+      character.update(deltaSeconds);
+    },
+    start: startLoop,
+    stop: stopLoop,
+    capture: (type = "image/png", quality) => {
+      if (disposed) return null;
+      character.update(0);
+      return canvas.toDataURL(type, quality);
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      stopLoop();
+      resizeObserver?.disconnect();
+      resizeObserver = null;
+      disposeTexture(ownedSkin);
+      disposeTexture(ownedCape);
+      ownedSkin = null;
+      ownedCape = null;
+      character.dispose();
+    },
+  };
+}

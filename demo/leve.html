@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>character-renderer · bundle leve (Three.js injetado)</title>
+    <style>
+      :root { color-scheme: dark; font-family: ui-sans-serif, system-ui, sans-serif; }
+      body { margin: 0; min-height: 100vh; background: #0b0d13; color: #e8ecf4; display: grid; place-items: center; }
+      .cartao { width: min(720px, 100%); padding: 24px; }
+      h1 { font-size: 20px; margin: 0 0 6px; }
+      p { color: #98a2b6; font-size: 13px; line-height: 1.5; margin: 0 0 14px; }
+      canvas { display: block; width: 100%; height: 420px; border-radius: 12px; background: radial-gradient(420px 260px at 50% 0%, #232c4a 0%, transparent 70%), linear-gradient(180deg, #10131c, #0a0c11); border: 1px solid #252b38; }
+      code { font: 12px ui-monospace, monospace; background: #0d1017; border: 1px solid #252b38; border-radius: 5px; padding: 1px 5px; }
+      .log { margin-top: 10px; font: 11px/1.5 ui-monospace, monospace; color: #98a2b6; min-height: 18px; }
+    </style>
+  </head>
+  <body>
+    <div class="cartao">
+      <h1>bundle leve · <code>character-renderer.js</code></h1>
+      <p>
+        Este é o bundle IIFE de 20 KB, sem Three.js dentro: a página injeta
+        <code>THREE</code> e o <code>GLTFLoader</code> e aponta para o diretório dos GLBs.
+        É o modo para quem já tem o Three.js no projeto.
+      </p>
+      <canvas id="palco"></canvas>
+      <div class="log" id="log">aguardando…</div>
+    </div>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "../node_modules/three/build/three.module.js",
+          "three/addons/": "../node_modules/three/examples/jsm/"
+        }
+      }
+    </script>
+    <script src="../dist/browser/character-renderer.js"></script>
+    <script src="./skins.js"></script>
+    <script type="module">
+      import * as THREE from "three";
+      import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+      const log = document.getElementById("log");
+      const handle = window.DzBotCharacter.mountCharacter({
+        canvas: document.getElementById("palco"),
+        three: THREE,
+        gltfLoader: GLTFLoader,
+        modelBaseUrl: "../assets",
+        skinUrl: window.DemoSkin.paintSkin(11),
+        capeUrl: window.DemoSkin.paintCape(0.2),
+        onReady: () => {
+          log.textContent = "pronto · three " + THREE.REVISION + " · " + handle.character.modelAsset.fileName;
+          void handle.play("idle");
+        },
+        onError: (error) => {
+          log.textContent = "erro: " + (error?.message ?? error);
+        },
+      });
+      window.__levePronto = () => handle.ready.then(() => true);
+    </script>
+  </body>
+</html>

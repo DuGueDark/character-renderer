@@ -144,7 +144,7 @@ export interface ThreeCharacterAdapterOptions {
   pixelRatio?: number;
 }
 
-interface ThreeSceneContext {
+export interface ThreeSceneContext {
   scene: Object3DPort;
   camera: CameraPort;
   renderer: RendererPort;
@@ -189,6 +189,14 @@ function meshObjects(root: Object3DPort): Object3DPort[] {
   return meshes;
 }
 
+/**
+ * The one owner of "put this texture on this mesh".
+ *
+ * Skin and cape both go through here: two copies of the material swap would
+ * diverge in silence (one keeping the old material name, the other not
+ * disposing the old material), and the visible defect would be a texture
+ * that never changes.
+ */
 function replaceTexture(
   runtime: ThreeRuntime,
   object: Object3DPort,
@@ -289,17 +297,39 @@ export function createThreeCharacterAdapter(
     },
 
     attachModel(context, model): void {
+      /*
+       * Validate the whole rig BEFORE touching the scene.
+       *
+       * The first version added the model to the scene and then threw on the
+       * first missing bone: the scene kept a half-attached model and the
+       * `catch` in CharacterScene disposed something already visible. Reading
+       * first makes the failure atomic.
+       */
+      const bones = new Map<string, Object3DPort>();
+      const bindQuaternions = new Map<string, QuaternionPort>();
+      for (const [key, name] of Object.entries(BONE_NAMES)) {
+        const bone = model.scene.getObjectByName(name);
+        if (!bone) throw new Error(`Osso obrigatório ausente no GLB: ${name}`);
+        bones.set(key, bone);
+        bindQuaternions.set(key, new runtime.Quaternion().copy(bone.quaternion));
+      }
+
       contexts.set(model, context);
       model.scene.name = "DzBotCharacter";
       // Keep the orientation authored in the GLB; hosts control camera-facing yaw.
       context.scene.add(model.scene);
       context.mixer = new runtime.AnimationMixer(model.scene);
 
-      for (const [key, name] of Object.entries(BONE_NAMES)) {
-        const bone = model.scene.getObjectByName(name);
-        if (!bone) throw new Error(`Osso obrigatório ausente no GLB: ${name}`);
-        context.bones.set(key, bone);
-        context.bindQuaternions.set(key, new runtime.Quaternion().copy(bone.quaternion));
+      /*
+       * One model per scene: the bone maps describe the attached model. A
+       * second attach replaces them instead of merging two rigs into one map
+       * (a merged map would pose the wrong bone and never say so).
+       */
+      context.bones.clear();
+      context.bindQuaternions.clear();
+      for (const [key, bone] of bones) context.bones.set(key, bone);
+      for (const [key, quaternion] of bindQuaternions) {
+        context.bindQuaternions.set(key, quaternion);
       }
 
       for (const clip of model.animations) {
@@ -333,19 +363,7 @@ export function createThreeCharacterAdapter(
           mesh.visible = false;
           continue;
         }
-        const replacements = objectMaterials(mesh).map((material) => {
-          const replacement = new runtime.MeshLambertMaterial({
-            map: texture,
-            transparent: true,
-            alphaTest: 0.1,
-            side: runtime.FrontSide,
-          });
-          replacement.name = material.name;
-          return replacement;
-        });
-        for (const material of objectMaterials(mesh)) material.dispose?.();
-        if (Array.isArray(mesh.material)) mesh.material = replacements;
-        else mesh.material = replacements[0];
+        replaceTexture(runtime, mesh, texture);
         mesh.visible = true;
         mesh.frustumCulled = false;
       }

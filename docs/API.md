@@ -1,0 +1,408 @@
+# API reference
+
+All names below are importable from the package root
+(`@duguedark/character-renderer`) unless a section says otherwise. Types are
+erased at runtime.
+
+```ts
+import {
+  CHARACTER_CLIPS,
+  MAX_CHARACTER_MODEL_BYTES,
+  CharacterScene,
+  createCharacterScene,
+  createGltfModelLoader,
+  createThreeCharacterAdapter,
+  fetchSafeCharacterModel,
+  getCharacterModelAsset,
+  loadCharacterTexture,
+  normalizeModelVariant,
+  readSafeGlbDocument,
+  resolveCharacterModelUrl,
+  computarPoseDoPersonagem,
+} from "@duguedark/character-renderer";
+```
+
+---
+
+## 1. Model catalog
+
+### `CHARACTER_CLIPS`
+
+```ts
+const CHARACTER_CLIPS: readonly ["idle", "idle_sub_1", "idle_sub_2", "idle_sub_3", "interact"];
+```
+
+The clip names the shipped GLBs contain and the names
+`CharacterScene.playAnimation` accepts.
+
+### `CharacterModelVariant` / `CharacterModelInput`
+
+```ts
+type CharacterModelVariant = "classic" | "slim";
+type CharacterModelInput = CharacterModelVariant | "default";
+```
+
+`classic` is the 4px-arm player, `slim` the 3px-arm one, `default` aliases
+`classic`.
+
+### `getCharacterModelAsset(model): CharacterModelAsset`
+
+Returns the descriptor for a model:
+
+```ts
+interface CharacterModelAsset {
+  variant: CharacterModelVariant;
+  fileName: "classic-player.glb" | "slim-player.glb";
+  packagePath: `assets/${CharacterModelAsset["fileName"]}`;
+}
+```
+
+### `normalizeModelVariant(model): CharacterModelVariant`
+
+Maps any `CharacterModelInput` to `classic` or `slim` (`default` → `classic`).
+
+### `resolveCharacterModelUrl(baseUrl, model): string`
+
+Joins a directory with the model file name, trimming trailing slashes:
+
+```ts
+resolveCharacterModelUrl("/models/characters/", "slim");
+// "/models/characters/slim-player.glb"
+```
+
+Throws when `baseUrl` is empty. It makes no assumption about Next.js, a
+`public/` folder or a bundler.
+
+### `readSafeGlbDocument(bytes: ArrayBuffer): SafeGlbDocument`
+
+Parses the JSON chunk of a GLB and rejects documents that could trigger
+secondary network loads:
+
+- not a GLB (magic/version/length),
+- glTF version ≠ 2,
+- embedded `images` or `textures`,
+- buffers with a `uri`.
+
+```ts
+interface SafeGlbDocument {
+  images?: unknown[];
+  textures?: unknown[];
+  buffers?: Array<{ uri?: string }>;
+  nodes?: Array<{ name?: string }>;
+  animations?: Array<{ name?: string; channels?: unknown[] }>;
+}
+```
+
+### `fetchSafeCharacterModel<TModel>(url, parse, signal?, fetcher?, maxBytes?)`
+
+```ts
+fetchSafeCharacterModel(
+  url: string,
+  parse: (bytes: ArrayBuffer, signal: AbortSignal) => Promise<TModel>,
+  signal?: AbortSignal,
+  fetcher?: typeof fetch,
+  maxBytes?: number, // default MAX_CHARACTER_MODEL_BYTES (8 MiB)
+): Promise<TModel>
+```
+
+- Rejects non-same-origin URLs (`https://other.host`, `//host`, `data:`,
+  `blob:`) **before** fetching. Relative paths are allowed.
+- Fetches with `credentials: "same-origin"`.
+- Rejects non-2xx responses, oversized bodies (declared or actual) and unsafe
+  GLBs (see `readSafeGlbDocument`).
+- Throws `AbortError` when the signal aborts between download and parse.
+- `fetcher` exists for tests and non-standard runtimes.
+
+---
+
+## 2. Scene runtime
+
+### `CharacterSceneAdapter<TScene, TModel, TTexture>`
+
+The contract between the core and a rendering engine. A host implements it
+once per engine.
+
+```ts
+interface CharacterSceneAdapter<TScene, TModel, TTexture> {
+  createScene(config: CharacterSceneConfig): TScene;
+  loadModel(asset: CharacterModelAsset, signal: AbortSignal): Promise<TModel>;
+  attachModel(scene: TScene, model: TModel): void;
+  setSkin(model: TModel, texture: TTexture): void;
+  setCape(model: TModel, texture: TTexture | null): void;
+  playClip(
+    scene: TScene,
+    model: TModel,
+    clip: CharacterClip,
+    options: Required<CharacterClipOptions>,
+  ): boolean;
+  stopClips(scene: TScene, model: TModel, fadeSeconds: number): void;
+  applyPose(model: TModel, pose: PoseDoPersonagem): void;
+  update(scene: TScene, model: TModel, deltaSeconds: number): void;
+  render(scene: TScene, model: TModel): void;
+  resize(scene: TScene, size: CharacterSceneSize): void;
+  disposeModel(model: TModel): void;
+  disposeScene(scene: TScene): void;
+  getSceneObjects?(scene: TScene): { scene: unknown; camera: unknown; renderer: unknown };
+}
+```
+
+### `CharacterSceneConfig`
+
+```ts
+interface CharacterSceneConfig {
+  model: CharacterModelAsset;
+  fieldOfView: number;
+  cameraPosition: readonly [number, number, number];
+  cameraTarget: readonly [number, number, number];
+  light: "neutral" | "brand";
+  transparent: boolean;
+}
+```
+
+### `CharacterSceneSize`
+
+```ts
+interface CharacterSceneSize {
+  width: number;
+  height: number;
+  pixelRatio: number;
+}
+```
+
+### `CharacterClipOptions`
+
+```ts
+interface CharacterClipOptions {
+  repeat?: boolean;     // default true
+  fadeSeconds?: number; // default 0.2, clamped to >= 0
+}
+```
+
+### `CharacterMotion`
+
+The pose input without the clock:
+
+```ts
+type CharacterMotion = Omit<EntradaDaPose, "t"> & { t?: number };
+// { velocidade, pitch, headYaw, bodyYaw, yawReferencia,
+//   fase?, noAr?, planando?, voandoCriativo?, agachado?, t? }
+```
+
+### `createCharacterScene(adapter, options)` / `new CharacterScene(adapter, options)`
+
+```ts
+interface CreateCharacterSceneOptions {
+  model?: CharacterModelInput;
+  light?: "neutral" | "brand";
+  transparent?: boolean;    // default true
+  fieldOfView?: number;     // default 32
+  cameraPosition?: readonly [number, number, number]; // default [0, 1.12, 4.9]
+  cameraTarget?: readonly [number, number, number];   // default [0, 1.02, 0]
+}
+```
+
+Defaults survive explicit `undefined` values.
+
+Instance members:
+
+| member | description |
+| --- | --- |
+| `ready: Promise<void>` | first model load (resolves quietly when disposed mid-load; rejects on a real load error) |
+| `adapter`, `scene` | the injected adapter and the scene object it created |
+| `modelAsset` | the model that is loaded or being loaded (most recent request) |
+| `isReady` | the model is attached |
+| `disposedState` | the scene was disposed |
+| `setModel(model): Promise<boolean>` | hot swap; resolves `false` when superseded/disposed |
+| `sceneObjects` | `{ scene, camera, renderer }` when the adapter exposes it |
+| `setSkin(texture)` | stores before `ready`, applies after |
+| `setCape(texture \| null)` | idem |
+| `playAnimation(clip, options?): Promise<boolean>` | `false` for an unknown clip or one missing from the model |
+| `setProceduralMotion(motion \| null)` | switches to procedural pose (stops clips) |
+| `update(deltaSeconds, beforeRender?)` | advances, poses, then renders (delta clamped to 0–0.1 s) |
+| `resize(width, height, pixelRatio?)` | clamps to ≥1 px and pixel ratio 0.5–2 |
+| `dispose()` | idempotent teardown |
+
+---
+
+## 3. Three.js adapter
+
+### `createThreeCharacterAdapter(three, options)`
+
+```ts
+interface ThreeCharacterAdapterOptions {
+  canvas: unknown;
+  loadModel: ThreeCharacterModelLoader;
+  width?: number;
+  height?: number;
+  pixelRatio?: number;
+}
+
+type ThreeCharacterModelLoader = (
+  asset: CharacterModelAsset,
+  signal: AbortSignal,
+) => Promise<ThreeCharacterModel>;
+
+interface ThreeCharacterModel {
+  scene: Object3D;
+  animations: readonly AnimationClip[];
+}
+
+const adapter = createThreeCharacterAdapter(THREE, { canvas, loadModel });
+// adapter: CharacterSceneAdapter<ThreeSceneContext, ThreeCharacterModel, unknown>
+```
+
+The `three` argument is the whole namespace; the adapter uses only the stable
+subset shared by Three.js 0.128–0.186. It throws
+`A instância Three.js fornecida não tem a API necessária` when the namespace
+lacks `Scene`, `WebGLRenderer` or `AnimationMixer`.
+
+Rig bones used by the procedural pose: `Body`, `Head`, `Left_Arm`, `Right_Arm`,
+`Left_Leg`, `Right_Leg`. They are validated **before** anything is attached: a
+missing bone rejects atomically (the scene is untouched).
+
+Cape meshes are detected by name (`Cape_2`, any name containing `cape`) or
+material name. Without a cape texture the cape mesh is hidden, but the `Cape`
+node stays in the graph (it is the elytra anchor).
+
+---
+
+## 4. Loader helpers
+
+### `loadCharacterTexture(three, url, options?): Promise<Texture>`
+
+```ts
+interface CharacterTextureOptions {
+  crossOrigin?: string | null; // default "anonymous"; null disables
+  flipY?: boolean;             // default false (Minecraft convention)
+  nearest?: boolean;           // default true
+  colorSpace?: "srgb" | "none"; // default "srgb"
+  generateMipmaps?: boolean;    // default false
+  signal?: AbortSignal;
+}
+```
+
+Rejects with `AbortError` when aborted (before or during the load) and with
+`Falha ao carregar a textura: <url>` on a loader error. Throws when the
+namespace has no `TextureLoader`.
+
+### `createGltfModelLoader(GLTFLoader, modelBaseUrl): ThreeCharacterModelLoader`
+
+```ts
+const loadModel = createGltfModelLoader(GLTFLoader, "/models/characters");
+```
+
+Combines `fetchSafeCharacterModel` + `resolveCharacterModelUrl` +
+`GLTFLoader.parse`. Throws `GltfLoader inválido` for a non-constructor.
+
+---
+
+## 5. Browser layer (`@duguedark/character-renderer/browser`)
+
+### `mountCharacter(options): CharacterMount`
+
+```ts
+const handle = mountCharacter({
+  canvas,
+  three,
+  gltfLoader,
+  modelBaseUrl: "/models/characters",
+  model: "classic",
+  skinUrl: "/skin.png",
+  capeUrl: "/cape.png",
+  animate: true,
+  autoResize: true,
+});
+```
+
+Full options: `canvas` (required), `three` (required), `gltfLoader` +
+`modelBaseUrl` **or** `loadModel`, `model`, `skinUrl`, `capeUrl`, `light`,
+`transparent`, `fieldOfView`, `cameraPosition`, `cameraTarget`, `width`,
+`height`, `pixelRatio`, `autoResize` (default `true`), `animate` (default
+`true`), `onReady`, `onError`, `onFrame`.
+
+Handle:
+
+| member | description |
+| --- | --- |
+| `character` | the underlying `CharacterScene` |
+| `canvas` | the canvas |
+| `ready` | initial load |
+| `disposed` | teardown happened |
+| `setSkin(source)` | URL or texture; owns what it loads |
+| `setCape(source \| null)` | URL, texture or `null` to remove |
+| `setModel(model)` | classic/slim swap |
+| `play(clip, options?)` | clip playback |
+| `setMotion(motion)` | procedural pose |
+| `resize(w?, h?, pixelRatio?)` | measure or explicit size |
+| `render(delta?)` | one frame |
+| `start()` / `stop()` | the rAF loop |
+| `capture(type?, quality?)` | PNG (or other) data URL of the current frame |
+| `dispose()` | stops the loop/observer, disposes owned textures and the scene |
+
+Errors inside the frame loop are reported to `onError` and stop the loop
+instead of throwing forever.
+
+### `defineCharacterElement(setup, tagName = "dzbot-character")`
+
+Registers the web component and returns its constructor (`null` outside a
+browser). `setup`: `{ three, gltfLoader?, loadModel?, modelBaseUrl?, light? }`.
+
+`<dzbot-character>`:
+
+- Attributes: `model`, `skin`, `cape`, `clip`, `motion` (JSON
+  `CharacterMotion`), `paused`, `light` (read on connect).
+- Properties: `mount`, `character`.
+- Methods: `play`, `setSkin`, `setCape`, `setModel`, `setMotion`.
+- Events: `character-ready`, `character-error` (`detail` = the error),
+  both bubbling and composed.
+- Default size 240×320 CSS px; override with CSS.
+
+---
+
+## 6. Animation math
+
+Everything here is pure (no DOM, no Three.js, no bot) and lives in
+`@duguedark/character-renderer/animation` too.
+
+```ts
+computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonagem
+menorDelta(de: number, para: number): number
+suavizar(atual: number, alvo: number, taxa: number, dt: number): number
+suavizarAngulo(atual: number, alvo: number, taxa: number, dt: number): number
+corpoSegueAHead(atual: number | null, cabeca: number, dt: number): number
+taxaDaFase(velocidade: number): number
+amplitudeDoPasso(velocidade: number): number
+```
+
+```ts
+interface EntradaDaPose {
+  t: number;
+  velocidade: number;
+  fase?: number;
+  pitch: number;
+  headYaw: number;
+  bodyYaw: number;
+  yawReferencia: number;
+  noAr?: boolean;
+  planando?: boolean;
+  voandoCriativo?: boolean;
+  agachado?: boolean;
+}
+
+interface PoseDoPersonagem {
+  ossos: OssosDoPersonagem; // body, head, leftArm, rightArm, leftLeg, rightLeg
+  quadril: { x: number; y: number; z: number };
+  fase: number;
+  velocidade: number;
+  amplitude: number;
+  noAr: number;
+  agachado: number;
+  planando: number;
+  voandoCriativo: number;
+  yawDoCorpo: number;
+  yawDaCabeca: number;
+}
+```
+
+Constants: `SPRINT_SPEED` (4.3176 blocks/s), `BREATH_AMPLITUDE`,
+`ROTATION_DAMP`, `BLEND_DAMP`.

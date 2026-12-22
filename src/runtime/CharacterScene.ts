@@ -1,8 +1,11 @@
-import { CHARACTER_CLIPS, getCharacterModelAsset, type CharacterModelInput } from "../assets/character-models.js";
-import { computarPoseDoPersonagem } from "../animation/vanilla.js";
-import type {
-  CharacterClip,
+import {
+  CHARACTER_CLIPS,
+  getCharacterModelAsset,
+  type CharacterClip,
+  type CharacterModelAsset,
+  type CharacterModelInput,
 } from "../assets/character-models.js";
+import { computarPoseDoPersonagem } from "../animation/vanilla.js";
 import type {
   CharacterClipOptions,
   CharacterMotion,
@@ -28,12 +31,44 @@ const DEFAULT_CONFIG = {
   transparent: true,
 };
 
+/**
+ * Drop explicit `undefined` entries before merging over the defaults.
+ *
+ * `{ ...defaults, ...{ fieldOfView: undefined } }` loses the default: a host
+ * that forwards an optional option verbatim (`{ fieldOfView: input.fov }`)
+ * would get `undefined` instead of 32. Absence and `undefined` must mean the
+ * same thing at this boundary.
+ */
+function definedEntries<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, entry]) => entry !== undefined),
+  ) as Partial<T>;
+}
+
+/** Pose de repouso: o que o modelo mostra sem movimento nem clipe. */
+const REPOUSO = {
+  velocidade: 0,
+  pitch: 0,
+  headYaw: 0,
+  bodyYaw: 0,
+  yawReferencia: 0,
+} as const;
+
 export class CharacterScene<TScene, TModel, TTexture> {
+  /**
+   * A primeira carga do modelo.
+   *
+   * Ela resolve quando o modelo inicial terminou de entrar (e resolve em
+   * silêncio se a cena for descartada no meio). Trocar o modelo depois usa
+   * `setModel`, que devolve a própria promessa da troca.
+   */
   readonly ready: Promise<void>;
   readonly adapter: CharacterSceneAdapter<TScene, TModel, TTexture>;
   readonly scene: TScene;
 
-  private readonly abortController = new AbortController();
+  private abortController = new AbortController();
+  private loadGeneration = 0;
+  private currentAsset: CharacterModelAsset;
   private model: TModel | null = null;
   private skin: TTexture | null = null;
   private cape: TTexture | null = null;
@@ -55,51 +90,115 @@ export class CharacterScene<TScene, TModel, TTexture> {
     this.adapter = adapter;
     const config: CharacterSceneConfig = {
       ...DEFAULT_CONFIG,
-      ...options,
+      ...definedEntries(options),
       model: getCharacterModelAsset(options.model ?? "default"),
     };
+    this.currentAsset = config.model;
     this.scene = adapter.createScene(config);
-    this.ready = this.load(config.model);
+    this.ready = this.load(config.model).then(() => undefined);
   }
 
-  private async load(asset: CharacterSceneConfig["model"]): Promise<void> {
-    const model = await this.adapter.loadModel(asset, this.abortController.signal);
-    if (this.disposed || this.abortController.signal.aborted) {
-      this.adapter.disposeModel(model);
-      return;
-    }
+  /**
+   * O modelo que está carregado (ou sendo carregado) agora.
+   *
+   * Ele muda no começo da troca, não no fim: `setModel` é assíncrono e a
+   * pergunta "qual modelo?" responde o pedido mais recente.
+   */
+  get modelAsset(): CharacterModelAsset {
+    return this.currentAsset;
+  }
 
-    this.model = model;
-    try {
-      this.adapter.attachModel(this.scene, model);
-      if (this.hasSkin && this.skin !== null) this.adapter.setSkin(model, this.skin);
-      if (this.hasCape) this.adapter.setCape(model, this.cape);
-      if (this.selectedClip) {
-        this.adapter.playClip(this.scene, model, this.selectedClip, this.clipOptions);
-      } else {
-        this.adapter.applyPose(
-          model,
-          computarPoseDoPersonagem({
-            ...(this.motion ?? {
-              velocidade: 0,
-              pitch: 0,
-              headYaw: 0,
-              bodyYaw: 0,
-              yawReferencia: 0,
-            }),
-            t: this.motion?.t ?? 0,
-          }),
-        );
-      }
-    } catch (error) {
-      this.model = null;
-      this.adapter.disposeModel(model);
-      throw error;
-    }
+  /** O modelo já está na cena (a carga terminou e não foi descartada). */
+  get isReady(): boolean {
+    return this.model !== null;
   }
 
   get disposedState(): boolean {
     return this.disposed;
+  }
+
+  /**
+   * Troca o modelo (classic ↔ slim) sem recriar a cena.
+   *
+   * A carga anterior é cancelada; skin, capa, clipe e pose continuam valendo
+   * no modelo novo. Resolve `false` quando a troca foi descartada (cena
+   * descartada ou outra troca mais nova começou), e rejeita se o carregador
+   * falhar de verdade.
+   */
+  async setModel(model: CharacterModelInput): Promise<boolean> {
+    if (this.disposed) return false;
+    return this.load(getCharacterModelAsset(model));
+  }
+
+  private async load(asset: CharacterModelAsset): Promise<boolean> {
+    const generation = ++this.loadGeneration;
+    this.abortController.abort();
+    const controller = new AbortController();
+    this.abortController = controller;
+    this.currentAsset = asset;
+
+    let loaded: TModel;
+    try {
+      loaded = await this.adapter.loadModel(asset, controller.signal);
+    } catch (error) {
+      // Cancelamento (descarte ou troca mais nova) não é falha da aplicação.
+      if (controller.signal.aborted || this.disposed || generation !== this.loadGeneration) {
+        return false;
+      }
+      throw error;
+    }
+    if (this.disposed || generation !== this.loadGeneration || controller.signal.aborted) {
+      this.adapter.disposeModel(loaded);
+      return false;
+    }
+
+    try {
+      this.adapter.attachModel(this.scene, loaded);
+    } catch (error) {
+      this.adapter.disposeModel(loaded);
+      throw error;
+    }
+
+    const previous = this.model;
+    this.model = loaded;
+    try {
+      if (this.hasSkin && this.skin !== null) this.adapter.setSkin(loaded, this.skin);
+      if (this.hasCape) this.adapter.setCape(loaded, this.cape);
+      if (this.selectedClip) {
+        const played = this.adapter.playClip(
+          this.scene,
+          loaded,
+          this.selectedClip,
+          this.clipOptions,
+        );
+        if (!played) {
+          this.selectedClip = null;
+          this.applyCurrentPose();
+        }
+      } else {
+        this.applyCurrentPose();
+      }
+    } catch (error) {
+      this.model = previous;
+      this.adapter.disposeModel(loaded);
+      throw error;
+    }
+
+    // Só depois de o novo estar aplicado: se o dispose do antigo falhar, o
+    // novo já está na cena e a cena continua utilizável.
+    if (previous) this.adapter.disposeModel(previous);
+    return true;
+  }
+
+  private applyCurrentPose(): void {
+    if (!this.model) return;
+    this.adapter.applyPose(
+      this.model,
+      computarPoseDoPersonagem({
+        ...(this.motion ?? REPOUSO),
+        t: this.motion?.t ?? this.elapsedSeconds,
+      }),
+    );
   }
 
   get sceneObjects(): ReturnType<NonNullable<CharacterSceneAdapter<TScene, TModel, TTexture>["getSceneObjects"]>> | null {
@@ -137,12 +236,14 @@ export class CharacterScene<TScene, TModel, TTexture> {
     };
     await this.ready;
     if (this.disposed || !this.model) return false;
-    return this.adapter.playClip(
+    const played = this.adapter.playClip(
       this.scene,
       this.model,
       clip,
       this.clipOptions,
     );
+    if (!played) this.selectedClip = null;
+    return played;
   }
 
   setProceduralMotion(motion: CharacterMotion | null): void {
@@ -154,13 +255,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
     this.adapter.applyPose(
       this.model,
       computarPoseDoPersonagem({
-        ...(motion ?? {
-          velocidade: 0,
-          pitch: 0,
-          headYaw: 0,
-          bodyYaw: 0,
-          yawReferencia: 0,
-        }),
+        ...(motion ?? REPOUSO),
         t: motion?.t ?? this.elapsedSeconds,
       }),
     );

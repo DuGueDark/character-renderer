@@ -1,0 +1,208 @@
+# O que o `@duguedark/character-renderer` pode fazer
+
+Uma página só, com tudo o que o pacote entrega hoje. O detalhe de cada função
+está em [`docs/API.md`](./docs/API.md); a demonstração interativa é
+[`demo/index.html`](./demo/index.html).
+
+Resumo em uma frase: ele desenha e anima um personagem do Minecraft (modelo,
+skin, capa, clipes e a matemática de movimento do vanilla) em qualquer host,
+com Three.js no navegador ou no Node — sem empacotar Three.js e sem depender de
+nenhum framework.
+
+---
+
+## 1. Núcleo: a cena e o ciclo de vida
+
+- `createCharacterScene(adapter, options)` / `new CharacterScene(adapter, options)`
+  — cria a cena e devolve um objeto com `ready`, `update`, `resize`, `dispose`.
+- Contrato de **adaptador** (`CharacterSceneAdapter`): o motor 3D (ou 2D) é
+  injetado; o núcleo cuida da política. Um host novo não mexe no núcleo.
+- `character.ready` — promessa da primeira carga do modelo; resolve **em
+  silêncio** se a cena for descartada no meio.
+- `character.setModel("slim")` — troca o modelo a quente (`classic` ↔ `slim`)
+  **preservando** skin, capa, clipe e pose procedural; a carga anterior é
+  cancelada e o modelo antigo é descartado.
+- `character.modelAsset` e `character.isReady` — leitura do estado atual.
+- `character.setSkin(texture)` / `character.setCape(texture | null)` — aplicáveis
+  **antes** do modelo terminar de carregar (a textura entra junto com ele).
+- `character.playAnimation(clipe, { repeat, fadeSeconds })` — toca um clipe do
+  GLB com fade e repetição configuráveis.
+- `character.setProceduralMotion(motion | null)` — troca para a pose procedural
+  (ou volta ao repouso).
+- `character.update(delta, beforeRender?)` — avança animação, aplica a pose e
+  desenha; `beforeRender` é o gancho do host entre a atualização e o desenho.
+- `character.resize(largura, altura, pixelRatio)` — com limites (mínimo 1 px,
+  pixel ratio entre 0,5 e 2).
+- `character.dispose()` — idempotente; aborta carga em andamento, descarta
+  modelo e cena.
+- `character.sceneObjects` — acesso ao `{ scene, camera, renderer }` do adaptador
+  (para quem precisa mexer além da API).
+- Opções de cena: modelo, luz (`neutral`/`brand`), fundo transparente, campo de
+  visão e posição/alvo da câmera.
+- Não depende de React, Next, bot, DOM ou Three.js; roda igual em Node e no
+  navegador.
+- Campos opcionais passados como `undefined` **não** apagam os padrões.
+
+## 2. Catálogo de modelos e carregamento seguro
+
+- Dois modelos de jogador embutidos: `classic-player.glb` (braço de 4 px) e
+  `slim-player.glb` (braço de 3 px), com os clipes `idle`, `idle_sub_1`,
+  `idle_sub_2`, `idle_sub_3` e `interact`.
+- `getCharacterModelAsset("default" | "classic" | "slim")` — o descritor do
+  modelo (variante, nome do arquivo e caminho dentro do pacote).
+- `normalizeModelVariant(input)` — normaliza `default` para `classic`.
+- `resolveCharacterModelUrl(baseUrl, modelo)` — monta a URL sem assumir Next.js,
+  pasta `public` ou bundler; recusa base vazia.
+- `fetchSafeCharacterModel(url, parse, signal?, fetcher?, maxBytes?)`:
+  - só aceita a **mesma origem** (recusa URL absoluta de outro host, `//host`,
+    `data:` e `blob:` antes de qualquer requisição);
+  - recusa GLB com **imagens/texturas embutidas** ou **buffers externos**;
+  - valida cabeçalho, tamanho declarado e tamanho real (teto de 8 MiB);
+  - é **abortável** (`AbortSignal`) e checa o abort entre o download e o parse;
+  - aceita um `fetch` injetado (testável, sem rede).
+- `readSafeGlbDocument(bytes)` — o parser do GLB (glTF 2 só, sem baixar nada).
+- `MAX_CHARACTER_MODEL_BYTES` — o teto usado por padrão.
+
+## 3. Animações
+
+### Clipes do modelo (glTF)
+
+| clipe | quando usar |
+| --- | --- |
+| `idle` | parado, respiração do vanilla |
+| `idle_sub_1` | variação da ociosidade |
+| `idle_sub_2` | variação da ociosidade |
+| `idle_sub_3` | variação da ociosidade |
+| `interact` | interação (mão/braço) |
+
+`CHARACTER_CLIPS` lista os nomes válidos. Clipe inexistente no modelo devolve
+`false` (e não deixa a cena presa no clipe).
+
+### Movimento procedural (a matemática do vanilla)
+
+`computarPoseDoPersonagem(entrada)` devolve a pose (ossos, quadril, fase,
+amplitude, yaw do corpo e da cabeça) a partir de:
+
+- **velocidade real** (blocos/s) — o passo acelera pela raiz da velocidade e a
+  cadência tem teto;
+- **pitch, yaw da cabeça, yaw do corpo e yaw de referência**;
+- **estados**: no ar, agachado, planando de elytra, voo criativo;
+- `fase` opcional (acumulador) ou derivada do tempo;
+- `t` (relógio da animação).
+
+O que a pose cobre:
+
+- andar/correr com balanço de braços e pernas em oposição;
+- pose de **queda** (braços abertos, pernas assimétricas);
+- **voo criativo** (braços junto ao corpo, pernas esticadas);
+- **elytra/planando** (pose lida de frente: braços para trás e abertos, cabeça
+  erguida);
+- **agachar** (quadril desce 0,3 bloco, inclinação do tronco, pernas abrem);
+- **cabeça segue o pitch** com limite de ±80°;
+- **corpo segue a cabeça** com gatilho de 30°, teto de 75° e limite de 80°;
+- **respiração** parada e oscilação vertical do quadril no passo;
+- suavização exponencial **independente da taxa de quadros**.
+
+Funções puras exportadas para reaproveitar a matemática fora do renderizador:
+`menorDelta`, `suavizar`, `suavizarAngulo`, `corpoSegueAHead`, `taxaDaFase`,
+`amplitudeDoPasso`, `SPRINT_SPEED`, `BREATH_AMPLITUDE`, `ROTATION_DAMP`,
+`BLEND_DAMP`, além dos tipos `EntradaDaPose`, `PoseDoPersonagem`,
+`OssosDoPersonagem` e `Angulo`.
+
+## 4. Adaptador Three.js (injetado)
+
+- `createThreeCharacterAdapter(THREE, options)` — compatível com Three.js
+  **0.128 até 0.186**, sem empacotar o Three.js (o host passa o namespace).
+- Aplica **skin** e **capa** (a malha da capa fica oculta sem textura, mas a
+  âncora do osso `Cape` continua existindo para a elytra).
+- Toca os clipes do GLB com mixer, fade e loop.
+- Aplica a pose procedural nos ossos do rig (`Body`, `Head`, `Left_Arm`,
+  `Right_Arm`, `Left_Leg`, `Right_Leg`) e o deslocamento do quadril.
+- Redimensiona câmera e renderer com pixel ratio limitado.
+- Descarta geometria, materiais, mixer e renderer no teardown.
+- Recusa um namespace Three.js incompatível com mensagem clara (nunca importa
+  uma cópia global).
+- `getSceneObjects()` devolve `{ scene, camera, renderer }`.
+
+## 5. Camada de navegador (`./browser`)
+
+### `mountCharacter(options)` — uma chamada
+
+- Cria adaptador + cena e **já devolve** um `CharacterMount`.
+- Laço de `requestAnimationFrame` com `start()`/`stop()` (e `animate: false` para
+  não iniciar sozinho).
+- `ResizeObserver` opcional seguindo o tamanho CSS do canvas.
+- Carrega skin/capa por URL ou textura, com dono da memória (as texturas que ele
+  carregou são descartadas no `dispose`; as suas não).
+- `setSkin`, `setCape(null)`, `setModel`, `play`, `setMotion`, `resize`,
+  `render`, `capture()` (PNG em data URL), `dispose`.
+- `onReady`, `onError`, `onFrame` para integrar com a UI do host.
+- Exige `canvas` + `three` + (`loadModel` ou `gltfLoader` + `modelBaseUrl`),
+  com erro explícito quando falta algo.
+
+### `loadCharacterTexture(three, url, options?)`
+
+Carrega a textura com as convenções do Minecraft: `flipY = false`, filtro
+nearest, sem mipmaps, sRGB quando o runtime suporta, `crossOrigin` anônimo,
+abortável. Opções: `crossOrigin`, `flipY`, `nearest`, `colorSpace`,
+`generateMipmaps`, `signal`.
+
+### `createGltfModelLoader(GLTFLoader, modelBaseUrl)`
+
+Monta o carregador de modelo que o adaptador espera: download seguro
+(mesma origem, GLB validado, abortável) + `GLTFLoader.parse`.
+
+### `<dzbot-character>` — o Web Component
+
+`defineCharacterElement(setup, tagName?)` registra o elemento (o bundle
+standalone já registra `dzbot-character` automaticamente).
+
+- Atributos reativos: `model`, `skin`, `cape`, `clip`, `motion` (JSON),
+  `paused`.
+- Propriedades/métodos: `mount`, `character`, `play`, `setSkin`, `setCape`,
+  `setModel`, `setMotion`.
+- Eventos `character-ready` e `character-error` (bubbles + composed).
+- Em SSR (sem `HTMLElement`) a função devolve `null` em vez de quebrar.
+
+### Bundles prontos (sem bundler)
+
+| arquivo | formato | Three.js | tamanho |
+| --- | --- | --- | --- |
+| `dist/browser/character-renderer.js` | IIFE `DzBotCharacter` | injetado pelo host | ~20 KB |
+| `dist/browser/character-renderer.module.js` | ESM | injetado pelo host | ~20 KB |
+| `dist/browser/character-renderer.standalone.js` | IIFE `DzBotCharacter` | **embutido** + GLTFLoader + os 2 GLBs | ~1 MB |
+
+No standalone, `DzBotCharacter.mountCharacter({ canvas })` basta: modelo,
+carregador e Three.js já estão dentro.
+
+## 6. Onde ele roda
+
+| ambiente | o que funciona |
+| --- | --- |
+| Node.js >= 18 | núcleo, matemática, catálogo, validação de GLB (sem cena real de WebGL) |
+| navegador com WebGL | tudo: cena, `mountCharacter`, elemento, bundles |
+| Next.js / React | `./browser` em client components; núcleo em servidor |
+| qualquer bundler | ESM ou CJS (`exports` com `import`/`require`) |
+| sem bundler | os bundles IIFE do `dist/browser/` |
+| qualquer motor 3D | pelo contrato de adaptador (o Three.js é só o adaptador incluído) |
+
+## 7. O que ele **não** faz (honesto)
+
+- Não baixa skins da Mojang: a skin e a capa vêm do host.
+- Não faz o login/consulta do perfil do jogador.
+- Não importa Three.js sozinho no bundle leve: você passa o namespace.
+- Não passa de 8 MiB de GLB, nem aceita modelo de outra origem.
+- O bundle standalone carrega o GLTFLoader e os dois modelos; o bundle leve não.
+- Não é um sistema de partículas, mundo ou física de jogo: é o personagem.
+
+## 8. Verificação
+
+- `npm test`: build completo (ESM + CJS + 3 bundles) e **18 testes** em
+  `node --test` (11 originais + 7 novos: troca de modelo, cancelamento de carga,
+  descarte durante carga, texturas, GLTF, montagem com laço/resize/captura).
+- A demo foi aberta num Chrome real (headless, WebGL 2 via SwiftShader):
+  cena imperativa e `<dzbot-character>` renderizam, os clipes trocam, o modelo
+  slim aplica, o movimento procedural move a pose, a captura devolve PNG e o
+  remonte funciona, **sem erro de console**.
+- O bundle leve foi exercitado com Three.js 0.186 injetado por import map e o
+  modelo servido de `assets/`.

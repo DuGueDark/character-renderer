@@ -69,6 +69,8 @@ export interface SafeGlbDocument {
 
 const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
+/** Teto de tamanho do modelo: um GLB de personagem tem ~100 KB. */
+export const MAX_CHARACTER_MODEL_BYTES = 8 * 1024 * 1024;
 
 /** Parse and reject GLB resources that could trigger secondary network loads. */
 export function readSafeGlbDocument(bytes: ArrayBuffer): SafeGlbDocument {
@@ -114,8 +116,9 @@ export function readSafeGlbDocument(bytes: ArrayBuffer): SafeGlbDocument {
 export async function fetchSafeCharacterModel<TModel>(
   url: string,
   parse: (bytes: ArrayBuffer, signal: AbortSignal) => Promise<TModel>,
-  signal: AbortSignal,
+  signal?: AbortSignal,
   fetcher: typeof fetch = fetch,
+  maxBytes = MAX_CHARACTER_MODEL_BYTES,
 ): Promise<TModel> {
   assertSameOriginAssetUrl(url);
   const response = await fetcher(url, {
@@ -126,10 +129,18 @@ export async function fetchSafeCharacterModel<TModel>(
     throw new Error(`Falha ao carregar modelo do personagem (${response.status})`);
   }
 
+  const declared = Number(response.headers?.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error("O modelo do personagem é grande demais");
+  }
+
   const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > maxBytes) {
+    throw new Error("O modelo do personagem é grande demais");
+  }
   readSafeGlbDocument(bytes);
-  if (signal.aborted) throw new DOMException("Carregamento cancelado", "AbortError");
-  return parse(bytes, signal);
+  if (signal?.aborted) throw new DOMException("Carregamento cancelado", "AbortError");
+  return parse(bytes, signal ?? new AbortController().signal);
 }
 
 function assertSameOriginAssetUrl(input: string): void {
