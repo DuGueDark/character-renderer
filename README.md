@@ -113,10 +113,12 @@ Attributes: `model` (`classic`/`slim`), `skin`, `cape`, `clip`
 
 ## What it can do
 
+![Demo page](./demo/preview.png)
+
 The full inventory is in [CAPACIDADES.md](./CAPACIDADES.md); the complete API
 reference is in [docs/API.md](./docs/API.md). Interactive demo:
-[`demo/index.html`](./demo/index.html) (open it from the package directory with
-any static server, e.g. `npx serve .`).
+[`demo/index.html`](./demo/index.html) — it also works opened directly from
+disk (`file://`), because the standalone bundle embeds the models.
 
 ## Scripts
 
