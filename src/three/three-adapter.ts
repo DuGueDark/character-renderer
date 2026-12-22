@@ -482,7 +482,7 @@ export function createThreeCharacterAdapter(
       item.name = "HeldItem";
       // O frame do osso do braço é ESPELHADO (medido: z local positivo cai
       // atrás do corpo), então a frente da mão é z negativo.
-      item.position.set(0, -0.55, -0.32);
+      item.position.set(0.06, -0.575, -0.3);
       item.rotation.set(-0.15, 0, 0.4);
       item.renderOrder = 2;
       item.frustumCulled = false;

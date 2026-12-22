@@ -426,7 +426,10 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     mundo.rightLeg.x = 1.4;
     mundo.rightLeg.y = -0.55;
     mundo.rightLeg.z = -0.32;
-    quadril.y = -8;
+    // Enquadramento: o quadril puxa a raiz (o adaptador soma quadril +
+    // deslocamento). −8 deixava a pose quase tocando o rodapé do canvas;
+    // −2 sobe ~6 unidades (~77 px) mantendo o sinal negativo (spec).
+    quadril.y = -2;
   } else if (postura === "escalando") {
     /*
      * ⚠️ Adaptação: pose de leitura (braços alternando acima da cabeça).
@@ -456,7 +459,10 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
      */
     raiz.rotacao.z = -Math.PI / 2;
     raiz.deslocamento.x = -16;
-    raiz.deslocamento.y = 6;
+    // Enquadramento: 14 ficava ~4 unidades ACIMA do chão (o corpo boiava
+    // sobre a sombra, medido com a linha do chão em y=400); 10 pousa o
+    // dorso no chão (bbox maxY ≈ 400) e continua positivo (spec y > 0).
+    raiz.deslocamento.y = 10;
     mundo.body.x = 0;
     mundo.head.x = 0.1;
     mundo.leftArm.x = 0.08;
@@ -554,7 +560,9 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     const f = limitar(Math.sqrt(Math.max(0, ((deathTime - 1) / 20) * 1.6)), 0, 1);
     raiz.rotacao.z = (-Math.PI / 2) * f;
     raiz.deslocamento.x = -16 * f;
-    raiz.deslocamento.y = 4 * f;
+    // Enquadramento: 4*f cortava a pose na borda inferior; 12*f sobe
+    // ~8 unidades no pico (f=1) e continua 0 com a morte em 0.
+    raiz.deslocamento.y = 12 * f;
     mundo.body.x = 0.12 * f;
     mundo.head.x = 0.3 * f;
     mundo.leftArm = { x: 0.35 * f, y: 0, z: -0.9 * f };
@@ -612,6 +620,10 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
      * horizontal ficaria 1 bloco atrás): +Z em vez do deslocamento de câmera.
      */
     raiz.deslocamento.z += 16;
+    // Enquadramento: sem Y a pose morria cortada no rodapé; +12 unidades
+    // (~154 px, espaço do pai — a rotação própria não desloca a posição)
+    // traz o centro para perto do alvo. É nado, não há chão.
+    raiz.deslocamento.y += 12;
 
     const tempoDaBracada = fase % SWIM_CYCLE;
     const esquerda = 1; // swimAmount
@@ -673,7 +685,9 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     raiz.rotacao.x += (-90 - pitchDoProtocolo) * (Math.PI / 180);
     // Centra o corpo horizontal (pivô nos pés): meia espessura para cima e
     // 1 bloco para a câmera.
-    raiz.deslocamento.y += 2;
+    // Enquadramento: +2 deixava a pose cortada na borda inferior;
+    // +14 sobe ~12 unidades (~154 px). Ela voa — não há chão para bater.
+    raiz.deslocamento.y += 14;
     raiz.deslocamento.z += 16;
   } else if (noAr) {
     // ⚠️ Adaptação: o vanilla não tem pose de queda nem de voo criativo.
