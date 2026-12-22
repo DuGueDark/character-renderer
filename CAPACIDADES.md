@@ -113,15 +113,21 @@ O que a pose cobre:
 - **golpe**: a curva `outQuart` do vanilla, com a torção do corpo, o
   deslocamento dos braços e o braço em arco;
 - **poses de braço**: item à boca, escudo cruzado e mira estendida;
-- **posturas completas**: sentado, escalando e deitado (inspirado no dormir);
-- **transformação da raiz**: deitar/morrer/voar giram o MODELO inteiro
-  (rotação e deslocamento publicados em `pose.raiz`) sem escrever o yaw do host;
+- **posturas completas**: sentado (coxas à frente, lado a lado), escalando
+  (a caminhada do vanilla na escada) e deitado (membros retos, só o giro da
+  raiz);
+- **transformação da raiz**: deitar/morrer giram o MODELO inteiro (rotação e
+  deslocamento publicados em `pose.raiz`) sem escrever o yaw do host;
 - **cabeça segue o pitch** com limite de ±80°;
 - **corpo segue a cabeça** com gatilho de 30°, teto de 75° e limite de 80°;
 - **respiração** parada e oscilação vertical do quadril no passo;
 - **conversão de convenção**: o vanilla escreve cada parte em coordenadas
   absolutas; o nosso GLB tem `Body` como pai de `Head`/braços, então a pose é
   convertida para local no fim (`localizar`).
+
+O vanilla **não tem pose própria** para queda, voo criativo nem levar dano:
+nesse caso o personagem fica na caminhada normal (o flash vermelho de dano é
+do renderer do host, não da pose).
 
 Funções puras exportadas para reaproveitar a matemática fora do renderizador:
 `menorDelta`, `suavizar`, `suavizarAngulo`, `corpoSegueAHead`, `taxaDaFase`,

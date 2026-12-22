@@ -52,17 +52,32 @@ test("swimming alternates the crawl strokes and kicks the legs", () => {
   assert.ok(a.ossos.rightLeg.x < b.ossos.rightLeg.x);
 });
 
-test("climbing puts the arms overhead", () => {
-  const { ossos } = pose({ postura: "escalando" });
-  assert.ok(ossos.leftArm.x > 1.8);
-  assert.ok(ossos.rightArm.x > 1.8);
+test("climbing swings the limbs like the vanilla walk (ladder has no pose)", () => {
+  // O HumanoidModel não tem pose de escada: o vanilla deixa o modelo na
+  // animação de PASSO. Braço para CIMA (x ≈ π) era leitura humana.
+  const a = pose({ postura: "escalando", fase: 0 });
+  const b = pose({ postura: "escalando", fase: Math.PI / 0.6662 });
+  const dBraco = Math.abs(a.ossos.leftArm.x - b.ossos.leftArm.x);
+  assert.ok(dBraco > 1.8, `braço deve alternar, medido ${dBraco.toFixed(2)}`);
+  const dPerna = Math.abs(a.ossos.leftLeg.x - b.ossos.leftLeg.x);
+  assert.ok(dPerna > 1.8, `perna deve alternar, medido ${dPerna.toFixed(2)}`);
+  // Nunca acima da cabeça (x ≈ π levaria o braço ao topo).
+  for (const ossos of [a.ossos, b.ossos]) {
+    assert.ok(ossos.leftArm.x < 1.6, "braço esquerdo não vai para cima");
+    assert.ok(ossos.rightArm.x < 1.6, "braço direito não vai para cima");
+  }
+  // Contralateral: quando o esquerdo avança, o direito recua.
+  assert.ok(Math.sign(a.ossos.leftLeg.x) !== Math.sign(a.ossos.rightLeg.x));
 });
 
 test("sitting bends the legs forward and lowers the hip", () => {
   const { ossos, quadril } = pose({ postura: "sentado" });
   assert.ok(ossos.leftLeg.x > 1);
   assert.ok(ossos.rightLeg.x > 1);
-  assert.ok(ossos.leftLeg.z > 0.2 && ossos.rightLeg.z < -0.2, "abertas para ler de frente");
+  // ADAPTAÇÃO (o vanilla não tem sentado): coxas para a FRENTE, mas RETAS
+  // lado a lado — a abertura em V larga lia como "pernas de aeróbico".
+  assert.ok(Math.abs(ossos.leftLeg.y) < 0.2 && Math.abs(ossos.rightLeg.y) < 0.2, "alinhadas");
+  assert.ok(Math.abs(ossos.leftLeg.z) < 0.15 && Math.abs(ossos.rightLeg.z) < 0.15, "sem V");
   assert.ok(quadril.y < 0);
 });
 
@@ -78,10 +93,25 @@ test("riding uses the exact vanilla passenger rotations", () => {
 });
 
 test("lying down rotates the whole model through the root", () => {
-  const { raiz } = pose({ postura: "deitado" });
+  const { raiz, ossos } = pose({ postura: "deitado" });
   assert.equal(raiz.rotacao.z, -Math.PI / 2);
   assert.ok(raiz.deslocamento.x < 0, "o corpo sai do pivô dos pés");
   assert.ok(raiz.deslocamento.y > 0, "o corpo fica acima do chão");
+  // Membros RETOS: o deitado é só o giro da raiz (os miúdos liam como
+  // "cadáver se contorcendo" no print). Braços aceitam só o bob do vanilla
+  // (AnimationUtils.bobModelPart: ±0.05, vale para TODAS as poses).
+  for (const nome of ["head", "body", "leftLeg", "rightLeg"]) {
+    const { x, y, z } = ossos[nome];
+    assert.equal(x, 0, `${nome}.x`);
+    assert.equal(y, 0, `${nome}.y`);
+    assert.equal(z, 0, `${nome}.z`);
+  }
+  for (const nome of ["leftArm", "rightArm"]) {
+    const { x, y, z } = ossos[nome];
+    assert.equal(y, 0, `${nome}.y`);
+    assert.ok(Math.abs(x) <= 0.06, `${nome}.x só o bob do vanilla, medido ${x}`);
+    assert.ok(Math.abs(z) <= 0.06, `${nome}.z só o bob do vanilla, medido ${z}`);
+  }
 });
 
 test("the attack swing peaks early and returns to rest", () => {
@@ -113,9 +143,13 @@ test("item use, blocking and aiming move both arms", () => {
   assert.ok(mirar.ossos.rightArm.x < -1.5 && mirar.ossos.leftArm.x < -1.5);
 });
 
-test("hurt tilts the head back and death lays the body sideways", () => {
+test("hurt keeps the vanilla walk and death lays the body sideways", () => {
+  // O vanilla NÃO tem pose de "levar-dano" para o jogador (o flash vermelho
+  // é do renderer do host): a ação cai na caminhada normal.
   const dano = pose({ acao: "levar-dano" });
-  assert.ok(dano.ossos.head.x < 0, "cabeça para trás");
+  const emPe = pose({ acao: "nenhuma" });
+  assert.deepEqual(dano.ossos, emPe.ossos, "dano não muda os ossos");
+  assert.equal(dano.raiz.rotacao.z, 0);
 
   const morte = pose({ acao: "morrer" });
   assert.equal(morte.raiz.rotacao.z, -Math.PI / 2);

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>demo1 · minecraft-skin-renderer (daidr)</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --fundo: #0b0d13;
+        --cartao: #12151d;
+        --borda: #252b38;
+        --texto: #e8ecf4;
+        --fraco: #98a2b6;
+        --acento: #7c9cff;
+        --acento-2: #b78cff;
+        --ok: #4ade80;
+        --erro: #f87171;
+        font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(1100px 500px at 12% -8%, #1b2450 0%, transparent 60%),
+          radial-gradient(900px 420px at 92% 4%, #2a1745 0%, transparent 55%),
+          var(--fundo);
+        color: var(--texto);
+      }
+      header {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 48px 24px 12px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: clamp(28px, 4vw, 44px);
+        letter-spacing: -0.03em;
+      }
+      h1 span {
+        background: linear-gradient(90deg, var(--acento), var(--acento-2));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      header p { color: var(--fraco); margin: 0; max-width: 70ch; line-height: 1.5; }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 24px;
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+        align-items: start;
+        gap: 20px;
+      }
+      @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+      .cartao {
+        background: color-mix(in srgb, var(--cartao) 92%, transparent);
+        border: 1px solid var(--borda);
+        border-radius: 14px;
+        padding: 18px;
+        box-shadow: 0 12px 30px rgb(0 0 0 / 35%);
+      }
+      .cartao h2 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--fraco);
+      }
+      .cartao h2 b { color: var(--texto); }
+      .palco {
+        position: relative;
+        border-radius: 12px;
+        overflow: hidden;
+        background:
+          radial-gradient(420px 260px at 50% 0%, #232c4a 0%, transparent 70%),
+          linear-gradient(180deg, #10131c, #0a0c11);
+        border: 1px solid var(--borda);
+      }
+      canvas { display: block; width: 100%; height: 460px; }
+      .hud {
+        position: absolute;
+        inset: auto 10px 10px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        font-size: 11px;
+        color: var(--fraco);
+        pointer-events: none;
+      }
+      .hud span {
+        background: rgb(6 8 12 / 70%);
+        border: 1px solid var(--borda);
+        border-radius: 999px;
+        padding: 3px 8px;
+        backdrop-filter: blur(4px);
+      }
+      .linha { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+      button {
+        font: inherit;
+        font-size: 12px;
+        color: var(--texto);
+        background: #1a1f2b;
+        border: 1px solid var(--borda);
+        border-radius: 8px;
+        padding: 7px 10px;
+        cursor: pointer;
+        transition: background 0.15s, border-color 0.15s, transform 0.05s;
+      }
+      button:hover { background: #232a3a; border-color: #3a455c; }
+      button:active { transform: translateY(1px); }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+      select, input[type="range"], input[type="text"] { width: 100%; }
+      select, input[type="text"] {
+        font: inherit;
+        font-size: 12px;
+        color: var(--texto);
+        background: #161b26;
+        border: 1px solid var(--borda);
+        border-radius: 8px;
+        padding: 7px 8px;
+      }
+      .campo { display: grid; gap: 4px; margin-top: 12px; font-size: 12px; color: var(--fraco); }
+      .campo b { color: var(--texto); font-weight: 600; }
+      .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+      .checks { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 12px; font-size: 12px; }
+      .checks label { display: inline-flex; align-items: center; gap: 6px; color: var(--texto); cursor: pointer; }
+      input[type="checkbox"] { accent-color: var(--acento); }
+      .status {
+        margin-top: 12px;
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+        border-top: 1px dashed var(--borda);
+        padding-top: 8px;
+        color: var(--fraco);
+        min-height: 20px;
+        word-break: break-word;
+      }
+      .status.ok { color: var(--ok); }
+      .status.erro { color: var(--erro); }
+      code {
+        font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+        background: #0d1017;
+        border: 1px solid var(--borda);
+        border-radius: 5px;
+        padding: 1px 5px;
+      }
+      .rodape {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 4px 24px 48px;
+        color: var(--fraco);
+        font-size: 12px;
+      }
+      @media (max-width: 520px) { canvas { height: 360px; } .grade { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1><span>demo1</span> · minecraft-skin-renderer</h1>
+      <p>
+        Demonstração independente do pacote open-source
+        <code>@daidr/minecraft-skin-renderer</code> (daidr), bundleado localmente
+        com esbuild. A coluna da esquerda é o palco WebGL; a direita, os controles
+        que chamam a API real do viewer.
+      </p>
+    </header>
+
+    <main>
+      <section class="cartao">
+        <h2>1 · Palco <b>· createSkinViewer</b></h2>
+        <div class="palco">
+          <canvas id="palco" aria-label="Personagem 3D"></canvas>
+          <div class="hud" id="hud">
+            <span id="hud-backend">backend: —</span>
+            <span id="hud-anim">anim: —</span>
+            <span id="hud-zoom">zoom: —</span>
+          </div>
+        </div>
+        <div class="linha">
+          <button id="capturar" disabled>Screenshot PNG</button>
+        </div>
+        <div class="status" id="status" aria-live="polite">carregando…</div>
+      </section>
+
+      <section class="cartao">
+        <h2>2 · Controles</h2>
+
+        <div class="campo">
+          <label for="skin-url"><b>Skin</b> (URL ou caminho local, 64×64)</label>
+          <div class="linha" style="margin-top: 0">
+            <input id="skin-url" type="text" value="skin.png" style="flex: 1 1 200px" />
+            <button id="trocar-skin" disabled>Trocar skin (setSkin)</button>
+          </div>
+        </div>
+
+        <div class="campo">
+          <label for="animacao"><b>Animação</b> (playAnimation)</label>
+          <select id="animacao" disabled>
+            <option value="idle">idle</option>
+            <option value="walk">walk</option>
+            <option value="run">run</option>
+            <option value="fly">fly</option>
+          </select>
+        </div>
+
+        <div class="grade">
+          <div class="campo">
+            <label for="velocidade"><b>Velocidade</b> <span data-valor="velocidade">1.0×</span></label>
+            <input id="velocidade" type="range" min="0.1" max="3" step="0.1" value="1" disabled />
+          </div>
+          <div class="campo">
+            <label for="zoom"><b>Zoom</b> <span data-valor="zoom">60</span></label>
+            <input id="zoom" type="range" min="20" max="200" step="1" value="60" disabled />
+          </div>
+        </div>
+
+        <div class="checks">
+          <label><input id="slim" type="checkbox" disabled /> slim (braço 3px)</label>
+          <label><input id="auto-rot" type="checkbox" disabled /> auto-rotate</label>
+        </div>
+
+        <div class="status" id="nota">
+          Controles habilitados depois que o viewer nascer.
+        </div>
+      </section>
+    </main>
+
+    <footer class="rodape">
+      Pacote: <code id="rodape-pacote">@daidr/minecraft-skin-renderer</code> ·
+      bundle: <code>bundle.js</code> (esbuild, IIFE) · sem rede depois de carregado.
+    </footer>
+
+    <script src="bundle.js"></script>
+  </body>
+</html>

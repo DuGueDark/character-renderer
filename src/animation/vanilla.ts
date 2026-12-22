@@ -407,49 +407,43 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
      *
      * A câmera da prévia é FRONTAL, e uma coxa apontada para a câmera some no
      * encurtamento. Por isso as coxas vão para a FRENTE (x > 0: para o lado da
-     * câmera) **e** abertas para os lados (o y gira o membro já deitado para
-     * fora: y > 0 leva para +X, que é o lado do braço/perna ESQUERDOS).
-     * Com o quadril baixo e o tronco um pouco reclinado, lê-se sentado de
-     * frente mesmo sem joelhos no rig.
+     * câmera) — mas RETAS, lado a lado (y/z quase zerados): a abertura em V
+     * larga lia como "pernas de aeróbico" no print. Com o quadril baixo e o
+     * tronco um pouco reclinado, lê-se sentado de frente mesmo sem joelhos
+     * no rig.
      */
     mundo.body.x = -0.1 + respiracao;
     mundo.head.x = -pitch * 0.6;
     mundo.leftArm.x = 0.75;
-    mundo.leftArm.y = 0.2;
-    mundo.leftArm.z = -0.35;
+    mundo.leftArm.y = 0.1;
+    mundo.leftArm.z = -0.15;
     mundo.rightArm.x = 0.75;
-    mundo.rightArm.y = -0.2;
-    mundo.rightArm.z = 0.35;
+    mundo.rightArm.y = -0.1;
+    mundo.rightArm.z = 0.15;
     mundo.leftLeg.x = 1.4;
-    mundo.leftLeg.y = 0.55;
-    mundo.leftLeg.z = 0.32;
+    mundo.leftLeg.y = 0.12;
+    mundo.leftLeg.z = 0.06;
     mundo.rightLeg.x = 1.4;
-    mundo.rightLeg.y = -0.55;
-    mundo.rightLeg.z = -0.32;
+    mundo.rightLeg.y = -0.12;
+    mundo.rightLeg.z = -0.06;
     // Enquadramento: o quadril puxa a raiz (o adaptador soma quadril +
     // deslocamento). −8 deixava a pose quase tocando o rodapé do canvas;
     // −2 sobe ~6 unidades (~77 px) mantendo o sinal negativo (spec).
     quadril.y = -2;
   } else if (postura === "escalando") {
     /*
-     * ⚠️ Adaptação: pose de leitura (braços alternando acima da cabeça).
-     * x perto de π é o braço para CIMA (x positivo gira o membro para +Z e
-     * π o leva ao topo); um pouco abaixo de π deixa as mãos à frente do
-     * corpo, como quem segura a escada. As pernas alternam em oposição aos
-     * braços (contralateral), como no vanilla do nado.
+     * Escada e vine no vanilla: o HumanoidModel NÃO tem pose própria — o
+     * modelo fica na animação de PASSO (braços e pernas alternando com o
+     * mesmo `swing` do andar). Reaproveitamos o `swing` com amplitude cheia,
+     * porque a subida não depende da velocidade reportada pelo host.
      */
-    const subida = Math.sin(fase * 1.4);
-    mundo.body.x = 0.15 + respiracao;
-    mundo.head.x = 0.15 - pitch * 0.4;
-    mundo.leftArm.x = 2.65 + subida * 0.3;
-    mundo.rightArm.x = 2.65 - subida * 0.3;
-    // Com o braço para CIMA o sinal do z se inverte: esquerdo +, direito −.
-    mundo.leftArm.z = 0.45;
-    mundo.rightArm.z = -0.45;
-    mundo.leftLeg.x = 0.4 - subida * 0.65;
-    mundo.leftLeg.z = -0.06;
-    mundo.rightLeg.x = 0.4 + subida * 0.65;
-    mundo.rightLeg.z = 0.06;
+    const subida = Math.cos(fase * SWING_FREQUENCY);
+    mundo.body.x = respiracao;
+    mundo.head.x = -pitch * 0.5;
+    mundo.leftArm.x = subida * ARM_SWING;
+    mundo.rightArm.x = -subida * ARM_SWING;
+    mundo.leftLeg.x = -subida * LEG_SWING;
+    mundo.rightLeg.x = subida * LEG_SWING;
   } else if (postura === "deitado") {
     /*
      * ⚠️ Adaptação inspirada no dormir do vanilla (`LivingEntityRenderer`):
@@ -463,16 +457,23 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     // sobre a sombra, medido com a linha do chão em y=400); 10 pousa o
     // dorso no chão (bbox maxY ≈ 400) e continua positivo (spec y > 0).
     raiz.deslocamento.y = 10;
+    // Membros RETOS: os deslocamentos miúdos (e a cabeça inclinada) liam
+    // como "cadáver se contorcendo" no print. O deitado do vanilla é o
+    // corpo inteiro rolando em torno do pivô — sem articulação extra.
     mundo.body.x = 0;
-    mundo.head.x = 0.1;
-    mundo.leftArm.x = 0.08;
-    mundo.leftArm.z = -0.06;
-    mundo.rightArm.x = 0.08;
-    mundo.rightArm.z = 0.06;
-    mundo.leftLeg.x = 0.02;
-    mundo.leftLeg.z = -0.03;
-    mundo.rightLeg.x = 0.02;
-    mundo.rightLeg.z = 0.03;
+    mundo.head.x = 0;
+    mundo.leftArm.x = 0;
+    mundo.leftArm.y = 0;
+    mundo.leftArm.z = 0;
+    mundo.rightArm.x = 0;
+    mundo.rightArm.y = 0;
+    mundo.rightArm.z = 0;
+    mundo.leftLeg.x = 0;
+    mundo.leftLeg.y = 0;
+    mundo.leftLeg.z = 0;
+    mundo.rightLeg.x = 0;
+    mundo.rightLeg.y = 0;
+    mundo.rightLeg.z = 0;
   }
 
   /* ── 3. poses de braço (vanilla: poseRightArm/poseLeftArm) ──────────── */
@@ -528,25 +529,6 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
       balancoGolpe * 1.2 + Math.sin(golpe * Math.PI) * -(mundo.head.x - 0.7) * 0.75;
     mundo.rightArm.y += torcao * 2;
     mundo.rightArm.z += Math.sin(golpe * Math.PI) * -0.4;
-  } else if (acao === "levar-dano") {
-    /*
-     * ⚠️ Adaptação: não existe pose de dano no modelo do vanilla (o dano é
-     * só o overlay vermelho do renderer). A leitura é o RECUO: o tronco vai
-     * para trás (x negativo: para longe da câmera), a cabeça enterra o queixo
-     * e um braço protege o rosto enquanto o outro é jogado para trás.
-     * A cabeça local continua NEGATIVA (local = mundo − corpo), por isso o
-     * tronco recua mais do que ela.
-     */
-    mundo.head.x -= 0.45;
-    mundo.head.z = 0.28;
-    mundo.body.x -= 0.3;
-    mundo.leftArm.x = 0.95;
-    mundo.leftArm.y = -0.2;
-    mundo.leftArm.z = -0.5;
-    mundo.rightArm.x = -0.5;
-    mundo.rightArm.z = 0.95;
-    mundo.leftLeg.x = 0.18;
-    mundo.rightLeg.x = -0.28;
   } else if (acao === "morrer") {
     /*
      * ⚠️ Adaptação da morte do vanilla (`LivingEntityRenderer`):
@@ -689,13 +671,13 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     // +14 sobe ~12 unidades (~154 px). Ela voa — não há chão para bater.
     raiz.deslocamento.y += 14;
     raiz.deslocamento.z += 16;
-  } else if (noAr) {
-    // ⚠️ Adaptação: o vanilla não tem pose de queda nem de voo criativo.
-    const poseDeAr = voandoCriativo ? POSE_DO_VOO : POSE_DA_QUEDA;
-    for (const nome of NOME_DOS_OSSOS) {
-      mundo[nome] = { ...poseDeAr[nome] };
-    }
   }
+  /*
+   * Queda e voo criativo NÃO têm pose própria no vanilla: o modelo fica na
+   * pose normal do passo (o `noAr` continua saindo no retorno como telemetria).
+   * O flash vermelho de dano também é do renderer, não do esqueleto — quem
+   * quiser recuar o personagem ao levar dano faz isso no host.
+   */
 
   /*
    * O yaw é a nossa adaptação (o vanilla gira o modelo inteiro pelo renderer,
@@ -773,30 +755,14 @@ function localizar(
   };
 }
 
-/* ⚠️ Pose de QUEDA e de VOO CRIATIVO: o vanilla não tem nenhuma das duas para
- * o jogador (a elytra gira o modelo; o voo criativo é a pose normal). Estas
- * tabelas são ADAPTAÇÃO do projeto para a prévia.
- *
- * Convenções MEDIDAS no GLB (câmera frontal em +Z):
+/*
+ * Convenções de sinal MEDIDAS no GLB (câmera frontal em +Z), vale para toda
+ * pose escrita aqui:
  *   - x > 0 leva o membro para +Z (para a câmera); x < 0, para trás;
  *   - z > 0 leva o membro para -X (a mesma direção nos dois lados);
  *   - o braço/perna ESQUERDO está em +X, o direito em -X: para ABRIR, o
  *     esquerdo pede z < 0 e o direito z > 0;
- *   - na cabeça, x > 0 inclina a face para CIMA. */
-const POSE_DA_QUEDA: Record<NomeDoOsso, Angulo> = {
-  body: { x: -0.2, y: 0, z: -0.08 },
-  head: { x: -0.25, y: 0, z: 0 },
-  leftArm: { x: -0.5, y: 0, z: -1.85 },
-  rightArm: { x: 0.35, y: 0, z: 1.0 },
-  leftLeg: { x: -0.65, y: 0, z: -0.2 },
-  rightLeg: { x: 0.55, y: 0, z: 0.12 },
-};
-
-const POSE_DO_VOO: Record<NomeDoOsso, Angulo> = {
-  body: { x: 0.4, y: 0, z: 0.02 },
-  head: { x: -0.12, y: 0, z: 0 },
-  leftArm: { x: -0.5, y: 0, z: -1.6 },
-  rightArm: { x: -0.5, y: 0, z: 1.6 },
-  leftLeg: { x: -0.75, y: 0, z: -0.05 },
-  rightLeg: { x: -0.4, y: 0, z: 0.1 },
-};
+ *   - na cabeça, x > 0 inclina a face para CIMA.
+ *
+ * Queda, voo criativo e dano NÃO têm pose no vanilla — o modelo fica na pose
+ * normal do passo (ver o comentário da seção 8). */

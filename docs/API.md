@@ -206,9 +206,15 @@ type CharacterMotion = Omit<EntradaDaPose, "t"> & { t?: number };
 //   fase?, noAr?, planando?, voandoCriativo?, agachado?, t? }
 ```
 
-The four air postures (fall, creative flight, elytra) are selected by priority
-(elytra > flight > fall), never averaged. Postures (`postura`) and actions
+Air inputs are read with priority (elytra > creative flight > fall) but only
+elytra produces a distinct pose; fall and creative flight keep the plain
+walk/stand (vanilla has no player pose for them) — `noAr`/`voandoCriativo`
+still appear in the returned telemetry. Postures (`postura`) and actions
 (`acao`) are applied on top and documented in section 6.
+
+Note: vanilla Minecraft has no distinct player pose for falling, creative
+flight or taking damage — those inputs keep the plain walk/stand (the red
+damage flash belongs to the host renderer, not to the pose).
 
 ### `createCharacterScene(adapter, options)` / `new CharacterScene(adapter, options)`
 
