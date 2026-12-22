@@ -384,7 +384,7 @@ export function createThreeCharacterAdapter(
         clipOptions.repeat ? runtime.LoopRepeat : runtime.LoopOnce,
         clipOptions.repeat ? Number.POSITIVE_INFINITY : 1,
       );
-      next.setEffectiveTimeScale(1);
+      next.setEffectiveTimeScale(clipOptions.speed);
       next.setEffectiveWeight(1);
       next.fadeIn(clipOptions.fadeSeconds);
       next.play();
@@ -418,11 +418,19 @@ export function createThreeCharacterAdapter(
         bone.quaternion.copy(bind).multiply(context.deltaQuaternion);
       }
 
+      const raiz = pose.raiz;
       contextModel.scene.position.set(
-        pose.quadril.x / 16,
-        pose.quadril.y / 16,
-        pose.quadril.z / 16,
+        (pose.quadril.x + (raiz?.deslocamento.x ?? 0)) / 16,
+        (pose.quadril.y + (raiz?.deslocamento.y ?? 0)) / 16,
+        (pose.quadril.z + (raiz?.deslocamento.z ?? 0)) / 16,
       );
+      /*
+       * Só X e Z: o yaw do modelo (rotation.y) é do HOST, que o escreve no
+       * gancho de quadro. Escrever y aqui devolveria o boneco para a frente
+       * a cada quadro.
+       */
+      contextModel.scene.rotation.x = raiz?.rotacao.x ?? 0;
+      contextModel.scene.rotation.z = raiz?.rotacao.z ?? 0;
     },
 
     update(context, _model, deltaSeconds): void {

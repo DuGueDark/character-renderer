@@ -175,6 +175,7 @@ interface CharacterSceneSize {
 interface CharacterClipOptions {
   repeat?: boolean;     // default true
   fadeSeconds?: number; // default 0.2, clamped to >= 0
+  speed?: number;       // playback rate, default 1, clamped to 0.1..4
 }
 ```
 
@@ -187,6 +188,10 @@ type CharacterMotion = Omit<EntradaDaPose, "t"> & { t?: number };
 // { velocidade, pitch, headYaw, bodyYaw, yawReferencia,
 //   fase?, noAr?, planando?, voandoCriativo?, agachado?, t? }
 ```
+
+The four air postures (fall, creative flight, elytra) are selected by priority
+(elytra > flight > fall), never averaged. Postures (`postura`) and actions
+(`acao`) are applied on top and documented in section 6.
 
 ### `createCharacterScene(adapter, options)` / `new CharacterScene(adapter, options)`
 
@@ -263,6 +268,10 @@ missing bone rejects atomically (the scene is untouched).
 Cape meshes are detected by name (`Cape_2`, any name containing `cape`) or
 material name. Without a cape texture the cape mesh is hidden, but the `Cape`
 node stays in the graph (it is the elytra anchor).
+
+`applyPose` writes the model root position (hip offset plus `pose.raiz`
+displacement) and its `rotation.x`/`rotation.z` (from `pose.raiz`), but **never
+`rotation.y`**: the yaw of the model belongs to the host.
 
 ---
 
@@ -372,9 +381,13 @@ suavizarAngulo(atual: number, alvo: number, taxa: number, dt: number): number
 corpoSegueAHead(atual: number | null, cabeca: number, dt: number): number
 taxaDaFase(velocidade: number): number
 amplitudeDoPasso(velocidade: number): number
+curvaDoGolpe(acaoT: number): number
 ```
 
 ```ts
+const POSTURAS = ["em-pe", "nadando", "escalando", "sentado", "montado", "deitado"] as const;
+const ACOES = ["nenhuma", "atacar", "usar-item", "defender", "mirar", "levar-dano", "morrer"] as const;
+
 interface EntradaDaPose {
   t: number;
   velocidade: number;
@@ -387,11 +400,15 @@ interface EntradaDaPose {
   planando?: boolean;
   voandoCriativo?: boolean;
   agachado?: boolean;
+  postura?: PosturaDoPersonagem; // default "em-pe"
+  acao?: AcaoDoPersonagem;      // default "nenhuma"
+  acaoT?: number;               // 0..1 progress; without it the swing is periodic
 }
 
 interface PoseDoPersonagem {
   ossos: OssosDoPersonagem; // body, head, leftArm, rightArm, leftLeg, rightLeg
   quadril: { x: number; y: number; z: number };
+  raiz: { rotacao: Angulo; deslocamento: { x: number; y: number; z: number } };
   fase: number;
   velocidade: number;
   amplitude: number;
@@ -399,10 +416,16 @@ interface PoseDoPersonagem {
   agachado: number;
   planando: number;
   voandoCriativo: number;
+  postura: PosturaDoPersonagem;
+  acao: AcaoDoPersonagem;
   yawDoCorpo: number;
   yawDaCabeca: number;
 }
 ```
+
+`quadril` and `raiz.deslocamento` are in 1/16 block units (pixels), the same
+unit as the model. `curvaDoGolpe` is the attack curve (0 → 1 at the middle → 0)
+used by the `atacar` action.
 
 Constants: `SPRINT_SPEED` (4.3176 blocks/s), `BREATH_AMPLITUDE`,
 `ROTATION_DAMP`, `BLEND_DAMP`.

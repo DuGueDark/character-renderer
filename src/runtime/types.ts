@@ -25,6 +25,8 @@ export interface CharacterSceneSize {
 export interface CharacterClipOptions {
   repeat?: boolean;
   fadeSeconds?: number;
+  /** Playback rate multiplier (0.1–4, default 1). */
+  speed?: number;
 }
 
 /**

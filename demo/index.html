@@ -283,6 +283,29 @@
             <label><input type="checkbox" data-campo="voandoCriativo" /> voo criativo</label>
             <label><input type="checkbox" data-campo="agachado" /> agachado</label>
           </div>
+          <div class="grade" style="margin-top: 12px">
+            <label>postura
+              <select data-campo="postura">
+                <option value="em-pe">em pé</option>
+                <option value="nadando">nadando</option>
+                <option value="escalando">escalando</option>
+                <option value="sentado">sentado</option>
+                <option value="montado">montado</option>
+                <option value="deitado">deitado</option>
+              </select>
+            </label>
+            <label>ação
+              <select data-campo="acao">
+                <option value="nenhuma">nenhuma</option>
+                <option value="atacar">atacar</option>
+                <option value="usar-item">usar item</option>
+                <option value="defender">defender</option>
+                <option value="mirar">mirar</option>
+                <option value="levar-dano">levar dano</option>
+                <option value="morrer">morrer</option>
+              </select>
+            </label>
+          </div>
           <div class="linha">
             <button id="clipe-modo">Voltar aos clipes</button>
           </div>
@@ -332,6 +355,7 @@
             <div class="linha">
               <button id="pausar-elemento">pausar</button>
               <button id="motion-elemento">motion andando</button>
+              <button id="deitado-elemento">motion deitado</button>
             </div>
             <pre>&lt;dzbot-character
   clip="idle"
@@ -366,6 +390,9 @@
               <li>Pose de queda, voo criativo e elytra (planando).</li>
               <li>Agachar (quadril desce, corpo inclina, pernas abrem).</li>
               <li>Cabeça segue o pitch; corpo segue a cabeça com gatilho de 30° e teto de 75°.</li>
+              <li>Posturas: nadando, escalando, sentado, montado e deitado.</li>
+              <li>Ações: atacar, usar item, defender, mirar, levar dano e morrer.</li>
+              <li>Transformação da raiz (deitar/morrer) sem roubar o yaw do host.</li>
               <li>Respiração parada e balanço de braços/pernas independentes.</li>
               <li>Suavização exponencial sem depender da taxa de quadros.</li>
               <li>Funções puras exportadas para testar e reaproveitar a matemática.</li>
@@ -376,6 +403,7 @@
             <ul class="lista">
               <li>Adaptador para Three.js 0.128 → 0.186, sem empacotar three.</li>
               <li>Skin, capa, clipes e pose procedural na mesma cena.</li>
+              <li>Clipes com velocidade ajustável (0,1× a 4×).</li>
               <li>Redimensionamento com pixel ratio limitado (0,5–2).</li>
               <li><code>mountCharacter</code>: laço de rAF, <code>ResizeObserver</code>, captura PNG.</li>
               <li><code>loadCharacterTexture</code>: flipY falso, nearest, sRGB, sem mipmaps.</li>
@@ -452,6 +480,7 @@
             },
           });
           atualizarTamanho();
+          window.__demoHandle = handle;
           const ro = new ResizeObserver(atualizarTamanho);
           ro.observe(palco);
           return ro;
@@ -510,6 +539,13 @@
           motion[input.dataset.campo] = input.checked;
           input.addEventListener("change", () => {
             motion[input.dataset.campo] = input.checked;
+            aplicarMovimento();
+          });
+        }
+        for (const select of document.querySelectorAll("select[data-campo]")) {
+          motion[select.dataset.campo] = select.value;
+          select.addEventListener("change", () => {
+            motion[select.dataset.campo] = select.value;
             aplicarMovimento();
           });
         }
@@ -627,6 +663,10 @@
         document.getElementById("motion-elemento").addEventListener("click", () => {
           elemento.setAttribute("motion", JSON.stringify({ velocidade: 3.2, t: 1.5 }));
           log("elemento: motion andando", "ok");
+        });
+        document.getElementById("deitado-elemento").addEventListener("click", () => {
+          elemento.setAttribute("motion", JSON.stringify({ postura: "deitado" }));
+          log("elemento: motion deitado", "ok");
         });
 
         /* pronto para a medição automatizada */

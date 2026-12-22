@@ -25,8 +25,8 @@ nenhum framework.
 - `character.modelAsset` e `character.isReady` — leitura do estado atual.
 - `character.setSkin(texture)` / `character.setCape(texture | null)` — aplicáveis
   **antes** do modelo terminar de carregar (a textura entra junto com ele).
-- `character.playAnimation(clipe, { repeat, fadeSeconds })` — toca um clipe do
-  GLB com fade e repetição configuráveis.
+- `character.playAnimation(clipe, { repeat, fadeSeconds, speed })` — toca um
+  clipe do GLB com fade, repetição e velocidade (0,1× a 4×) configuráveis.
 - `character.setProceduralMotion(motion | null)` — troca para a pose procedural
   (ou volta ao repouso).
 - `character.update(delta, beforeRender?)` — avança animação, aplica a pose e
@@ -87,6 +87,9 @@ amplitude, yaw do corpo e da cabeça) a partir de:
   cadência tem teto;
 - **pitch, yaw da cabeça, yaw do corpo e yaw de referência**;
 - **estados**: no ar, agachado, planando de elytra, voo criativo;
+- **postura**: em pé (padrão), nadando, escalando, sentado, montado ou deitado;
+- **ação**: nenhuma (padrão), atacar, usar item, defender, mirar, levar dano ou
+  morrer (com progresso `acaoT` opcional para o golpe);
 - `fase` opcional (acumulador) ou derivada do tempo;
 - `t` (relógio da animação).
 
@@ -98,6 +101,14 @@ O que a pose cobre:
 - **elytra/planando** (pose lida de frente: braços para trás e abertos, cabeça
   erguida);
 - **agachar** (quadril desce 0,3 bloco, inclinação do tronco, pernas abrem);
+- **posturas completas**: natação com braçadas alternadas, escalada com braços
+  acima da cabeça, sentado com as coxas à frente e abertas, montado com as
+  pernas em volta da montaria e deitado de costas;
+- **ações de braço/tronco**: golpe em arco com a curva do vanilla
+  (`curvaDoGolpe`), mão à boca ao usar item, escudo à frente, mira estendida,
+  reação de dano e queda ao morrer;
+- **transformação da raiz**: deitar/morrer giram o MODELO inteiro (rotação e
+  deslocamento publicados em `pose.raiz`) sem escrever o yaw do host;
 - **cabeça segue o pitch** com limite de ±80°;
 - **corpo segue a cabeça** com gatilho de 30°, teto de 75° e limite de 80°;
 - **respiração** parada e oscilação vertical do quadril no passo;
@@ -105,9 +116,10 @@ O que a pose cobre:
 
 Funções puras exportadas para reaproveitar a matemática fora do renderizador:
 `menorDelta`, `suavizar`, `suavizarAngulo`, `corpoSegueAHead`, `taxaDaFase`,
-`amplitudeDoPasso`, `SPRINT_SPEED`, `BREATH_AMPLITUDE`, `ROTATION_DAMP`,
-`BLEND_DAMP`, além dos tipos `EntradaDaPose`, `PoseDoPersonagem`,
-`OssosDoPersonagem` e `Angulo`.
+`amplitudeDoPasso`, `curvaDoGolpe`, `SPRINT_SPEED`, `BREATH_AMPLITUDE`,
+`ROTATION_DAMP`, `BLEND_DAMP`, as listas `POSTURAS` e `ACOES`, além dos tipos
+`EntradaDaPose`, `PoseDoPersonagem`, `OssosDoPersonagem`, `Angulo`,
+`PosturaDoPersonagem`, `AcaoDoPersonagem` e `RaizDaPose`.
 
 ## 4. Adaptador Three.js (injetado)
 
@@ -197,12 +209,16 @@ carregador e Three.js já estão dentro.
 
 ## 8. Verificação
 
-- `npm test`: build completo (ESM + CJS + 3 bundles) e **18 testes** em
-  `node --test` (11 originais + 7 novos: troca de modelo, cancelamento de carga,
-  descarte durante carga, texturas, GLTF, montagem com laço/resize/captura).
-- A demo foi aberta num Chrome real (headless, WebGL 2 via SwiftShader):
-  cena imperativa e `<dzbot-character>` renderizam, os clipes trocam, o modelo
-  slim aplica, o movimento procedural move a pose, a captura devolve PNG e o
-  remonte funciona, **sem erro de console**.
+- `npm test`: build completo (ESM + CJS + 3 bundles) e **30 testes** em
+  `node --test` (11 originais + 7 da camada de navegador/troca de modelo +
+  12 de poses, posturas e ações).
+- As 12 poses novas foram desenhadas num Chrome real (headless, WebGL 2 via
+  SwiftShader) numa folha de contato pelo próprio renderizador; três foram
+  corrigidas depois de OLHADAS (deitado com o eixo errado, sentado sem
+  afastamento e golpe alto demais).
+- A demo foi aberta num Chrome real: cena imperativa e `<dzbot-character>`
+  renderizam, os clipes trocam, o modelo slim aplica, o movimento procedural
+  move a pose, a captura devolve PNG e o remonte funciona, **sem erro de
+  console**.
 - O bundle leve foi exercitado com Three.js 0.186 injetado por import map e o
   modelo servido de `assets/`.

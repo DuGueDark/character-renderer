@@ -78,6 +78,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
   private clipOptions: Required<CharacterClipOptions> = {
     repeat: true,
     fadeSeconds: 0.2,
+    speed: 1,
   };
   private motion: CharacterMotion | null = null;
   private elapsedSeconds = 0;
@@ -127,10 +128,18 @@ export class CharacterScene<TScene, TModel, TTexture> {
    */
   async setModel(model: CharacterModelInput): Promise<boolean> {
     if (this.disposed) return false;
-    return this.load(getCharacterModelAsset(model));
+    return this.load(getCharacterModelAsset(model), true);
   }
 
-  private async load(asset: CharacterModelAsset): Promise<boolean> {
+  /**
+   * Carrega um modelo.
+   *
+   * `reaplicarClipe` só é verdadeiro na TROCA: o clipe selecionado precisa
+   * voltar no modelo novo. Na carga inicial, quem aplica o clipe é a chamada
+   * de `playAnimation` que o pediu (ela continua depois de `ready`) — aplicar
+   * aqui também tocaria o mesmo clipe duas vezes.
+   */
+  private async load(asset: CharacterModelAsset, reaplicarClipe = false): Promise<boolean> {
     const generation = ++this.loadGeneration;
     this.abortController.abort();
     const controller = new AbortController();
@@ -164,7 +173,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
     try {
       if (this.hasSkin && this.skin !== null) this.adapter.setSkin(loaded, this.skin);
       if (this.hasCape) this.adapter.setCape(loaded, this.cape);
-      if (this.selectedClip) {
+      if (this.selectedClip && reaplicarClipe) {
         const played = this.adapter.playClip(
           this.scene,
           loaded,
@@ -175,7 +184,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
           this.selectedClip = null;
           this.applyCurrentPose();
         }
-      } else {
+      } else if (!this.selectedClip) {
         this.applyCurrentPose();
       }
     } catch (error) {
@@ -233,9 +242,14 @@ export class CharacterScene<TScene, TModel, TTexture> {
       fadeSeconds: Number.isFinite(options.fadeSeconds)
         ? Math.max(0, options.fadeSeconds ?? 0.2)
         : 0.2,
+      speed: Number.isFinite(options.speed)
+        ? Math.min(4, Math.max(0.1, options.speed ?? 1))
+        : 1,
     };
     await this.ready;
     if (this.disposed || !this.model) return false;
+    // Outra troca (movimento, outro clipe) aconteceu enquanto o modelo carregava.
+    if (this.selectedClip !== clip) return false;
     const played = this.adapter.playClip(
       this.scene,
       this.model,
