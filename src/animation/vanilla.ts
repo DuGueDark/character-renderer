@@ -117,6 +117,7 @@ export const POSTURAS = [
   "sentado",
   "montado",
   "deitado",
+  "voando",
 ] as const;
 
 export type PosturaDoPersonagem = (typeof POSTURAS)[number];
@@ -474,6 +475,37 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     mundo.rightLeg.x = 0;
     mundo.rightLeg.y = 0;
     mundo.rightLeg.z = 0;
+  } else if ((postura === "voando" || (voandoCriativo && postura === "em-pe")) && !planando) {
+    /*
+     * ⚠️ Adaptação NOSSA: o vanilla não tem pose de voo criativo (só a de
+     * elitra, que é a `planando`). O dono pediu o voo nas animações, então
+     * esta pose é desenhada aqui com três regras:
+     *   - ela é CONTÍNUA em `t` e em `velocidade` (nada de degrau: é a única
+     *     forma de uma pose inventada não piscar quadro a quadro);
+     *   - o corpo inclina na razão da velocidade e a cabeça compensa, como
+     *     quem voa olhando para frente;
+     *   - os braços varrem para fora/atrás e as pernas vão juntas atrás, com
+     *     micro-alternância assimétrica (um humano não fica simétrico).
+     */
+    const impulso = limitar(velocidade / SPRINT_SPEED, 0, 1);
+    const flutua = Math.sin(t * 2.2);
+    const batida = Math.sin(t * 3.1);
+    mundo.body.x = respiracao + 0.14 + impulso * 0.55;
+    mundo.head.x = -pitch * 0.8 - mundo.body.x * 0.45;
+    mundo.leftArm.x = 0.22 + impulso * 0.55 + batida * 0.05;
+    mundo.leftArm.y = 0.14;
+    mundo.leftArm.z = -0.3 - impulso * 0.22;
+    mundo.rightArm.x = 0.22 + impulso * 0.55 - batida * 0.05;
+    mundo.rightArm.y = -0.14;
+    mundo.rightArm.z = 0.3 + impulso * 0.22;
+    mundo.leftLeg.x = -0.16 - impulso * 0.3 + flutua * 0.04;
+    mundo.leftLeg.y = -0.02;
+    mundo.leftLeg.z = 0.03;
+    mundo.rightLeg.x = -0.1 - impulso * 0.3 - flutua * 0.04;
+    mundo.rightLeg.y = 0.02;
+    mundo.rightLeg.z = -0.03;
+    // Flutua acima do chão: 8/16 de bloco no repouso, subindo com o impulso.
+    quadril.y = 8 + impulso * 3 + flutua * 0.7;
   }
 
   /* ── 3. poses de braço (vanilla: poseRightArm/poseLeftArm) ──────────── */
@@ -713,6 +745,79 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     acao,
     yawDoCorpo,
     yawDaCabeca,
+  };
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * SUAVIZAÇÃO ENTRE POSES
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * A taxa da suavização entre pose atual e pose-alvo (por segundo).
+ *
+ * 16/s é rápido o bastante para o passo continuar vivo (o ciclo do andar tem
+ * ~13 rad/s e sai com ~77% da amplitude) e lento o bastante para a troca de
+ * postura não ler como corte.
+ */
+export const POSE_BLEND_DAMP = 16;
+
+/**
+ * Interpola geometricamente a pose que está na tela até a pose-alvo.
+ *
+ * ⭐ O que é interpolado é só o que desenha o boneco (ossos, quadril, raiz e
+ * deslocamentos); a telemetria (fase, velocidade, postura, ação) vem do alvo
+ * SEMPRE, porque ela é o que o host consulta para decidir o que mostrar.
+ * Os ângulos usam o caminho curto do círculo para um Euler perto de ±π não
+ * girar 350° para o lado errado.
+ */
+export function suavizarPose(
+  atual: PoseDoPersonagem,
+  alvo: PoseDoPersonagem,
+  taxa = POSE_BLEND_DAMP,
+  dt = 1 / 60,
+): PoseDoPersonagem {
+  const angulo = (de: number, para: number) => suavizarAngulo(de, para, taxa, dt);
+  const linear = (de: number, para: number) => suavizar(de, para, taxa, dt);
+
+  const ossos = {} as OssosDoPersonagem;
+  for (const nome of NOME_DOS_OSSOS) {
+    const de = atual.ossos[nome];
+    const para = alvo.ossos[nome];
+    ossos[nome] = { x: angulo(de.x, para.x), y: angulo(de.y, para.y), z: angulo(de.z, para.z) };
+  }
+
+  const deslocamentos: Partial<Record<NomeDoOsso, Angulo>> = {};
+  const chaves = new Set<NomeDoOsso>([
+    ...(Object.keys(atual.deslocamentos) as NomeDoOsso[]),
+    ...(Object.keys(alvo.deslocamentos) as NomeDoOsso[]),
+  ]);
+  for (const chave of chaves) {
+    const de = atual.deslocamentos[chave] ?? { x: 0, y: 0, z: 0 };
+    const para = alvo.deslocamentos[chave] ?? { x: 0, y: 0, z: 0 };
+    deslocamentos[chave] = { x: linear(de.x, para.x), y: linear(de.y, para.y), z: linear(de.z, para.z) };
+  }
+
+  return {
+    ...alvo,
+    ossos,
+    quadril: {
+      x: linear(atual.quadril.x, alvo.quadril.x),
+      y: linear(atual.quadril.y, alvo.quadril.y),
+      z: linear(atual.quadril.z, alvo.quadril.z),
+    },
+    raiz: {
+      rotacao: {
+        x: angulo(atual.raiz.rotacao.x, alvo.raiz.rotacao.x),
+        y: angulo(atual.raiz.rotacao.y, alvo.raiz.rotacao.y),
+        z: angulo(atual.raiz.rotacao.z, alvo.raiz.rotacao.z),
+      },
+      deslocamento: {
+        x: linear(atual.raiz.deslocamento.x, alvo.raiz.deslocamento.x),
+        y: linear(atual.raiz.deslocamento.y, alvo.raiz.deslocamento.y),
+        z: linear(atual.raiz.deslocamento.z, alvo.raiz.deslocamento.z),
+      },
+    },
+    deslocamentos,
   };
 }
 

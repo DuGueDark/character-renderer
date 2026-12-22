@@ -1,6 +1,6 @@
 {
   "name": "@duguedark/character-renderer",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "Reusable, adapter-driven Minecraft character scenes for any host: vanilla pose math, clip playback, skin/cape, and a Three.js adapter that runs in Node or straight in the browser.",
   "license": "MIT",
   "author": "DuGueDark",
@@ -24,6 +24,11 @@
       "types": "./dist/animation/vanilla.d.ts",
       "import": "./dist/animation/vanilla.js",
       "require": "./dist/cjs/animation/vanilla.js"
+    },
+    "./item": {
+      "types": "./dist/item/index.d.ts",
+      "import": "./dist/item/index.js",
+      "require": "./dist/cjs/item/index.js"
     },
     "./assets": {
       "types": "./dist/assets/character-models.d.ts",

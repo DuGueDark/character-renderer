@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>character-renderer · itens e armaduras um por um</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --fundo: #0b0d13;
+        --cartao: #12151d;
+        --borda: #252b38;
+        --texto: #e8ecf4;
+        --fraco: #98a2b6;
+        --acento: #7c9cff;
+        --ok: #4ade80;
+        --erro: #f87171;
+        font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; background: var(--fundo); color: var(--texto); }
+      header { padding: 20px 24px 8px; }
+      h1 { margin: 0 0 4px; font-size: 20px; }
+      h2 { margin: 28px 24px 10px; font-size: 15px; color: var(--texto); }
+      h2 .contagem { color: var(--fraco); font-weight: 400; font-size: 12px; }
+      .sub { color: var(--fraco); font-size: 13px; line-height: 1.5; }
+      #status { margin: 8px 24px; font-size: 13px; color: var(--fraco); }
+      #status.erro { color: var(--erro); }
+      #status.ok { color: var(--ok); }
+      .grade {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 10px;
+        padding: 0 24px;
+      }
+      .celula {
+        background: var(--cartao);
+        border: 1px solid var(--borda);
+        border-radius: 10px;
+        padding: 8px;
+        text-align: center;
+        min-height: 96px;
+      }
+      .celula canvas { image-rendering: pixelated; display: block; margin: 0 auto; }
+      .celula .nome { font-size: 11px; color: var(--fraco); margin-top: 4px; word-break: break-all; }
+      .celula .tipo { font-size: 9px; color: var(--acento); text-transform: uppercase; letter-spacing: .06em; }
+      .celula.oculta { display: none; }
+      .filtro { padding: 0 24px 10px; }
+      .filtro input {
+        width: min(420px, 100%);
+        background: var(--cartao);
+        border: 1px solid var(--borda);
+        color: var(--texto);
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 13px;
+      }
+      .duas-colunas {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 16px;
+        padding: 0 24px 40px;
+        align-items: start;
+      }
+      #palco {
+        width: 100%;
+        max-width: 420px;
+        height: 420px;
+        background: radial-gradient(circle at 50% 35%, #1a2030, #0b0d13 70%);
+        border: 1px solid var(--borda);
+        border-radius: 12px;
+      }
+      .controles { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+      button, select {
+        background: var(--cartao);
+        color: var(--texto);
+        border: 1px solid var(--borda);
+        border-radius: 8px;
+        padding: 7px 11px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      button[aria-pressed="true"] { border-color: var(--acento); color: var(--acento); }
+      #log { font-size: 12px; color: var(--fraco); white-space: pre-wrap; max-height: 180px; overflow: auto; }
+      #log .ok { color: var(--ok); }
+      #log .erro { color: var(--erro); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Itens e armaduras do Minecraft, um por um</h1>
+      <div class="sub">
+        Sprites 2D pixel-perfect + modelos 3D girando, com os assets do client 26.3 ·
+        itens pelo <code>block-model-renderer</code> (MPL-2.0) · armaduras pela geometria do
+        <code>@duguedark/character-renderer</code> (UV lido do bytecode do jogo) ·
+        <strong>esta página precisa dos assets do jogo em <code>dev-assets/minecraft-26.3.zip</code></strong>
+      </div>
+    </header>
+    <div id="status">carregando assets…</div>
+
+    <h2>Itens <span class="contagem" id="contagem-itens"></span></h2>
+    <div class="filtro">
+      <input id="filtro" type="search" placeholder="filtrar por nome (sword, block, diamond…)" />
+    </div>
+    <div class="grade" id="grade-itens"></div>
+
+    <h2>Modelos 3D girando <span class="contagem">uma cena por item</span></h2>
+    <div class="grade" id="grade3d"></div>
+
+    <h2>Armaduras, uma por uma <span class="contagem">cada peça sozinha, na textura real</span></h2>
+    <div class="filtro">
+      <select id="material-armadura"></select>
+    </div>
+    <div class="grade" id="grade-armadura"></div>
+
+    <h2>No personagem <span class="contagem">a armadura vestida pelo character-renderer</span></h2>
+    <div class="duas-colunas">
+      <canvas id="palco"></canvas>
+      <div>
+        <div class="controles">
+          <label>material <select id="material-personagem"></select></label>
+        </div>
+        <div class="controles" id="botoes-pecas"></div>
+        <div class="controles">
+          <button id="vestir-conjunto">vestir o conjunto</button>
+          <button id="tirar-armadura">tirar tudo</button>
+        </div>
+        <div id="log"></div>
+      </div>
+    </div>
+
+    <script src="../dist/browser/character-renderer.standalone.js"></script>
+    <script src="./skins.js"></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/node_modules/three/build/three.module.js",
+          "block-model-renderer": "/node_modules/block-model-renderer/dist/block-model-renderer.min.js"
+        }
+      }
+    </script>
+    <script type="module">
+      import * as THREE from "three";
+      import {
+        configure,
+        prepareAssets,
+        renderItem,
+        parseItemDefinition,
+        resolveModelData,
+        loadModel,
+        listDirectory,
+        readFile,
+      } from "block-model-renderer";
+
+      const DzBot = window.DzBotCharacter;
+      const statusEl = document.getElementById("status");
+      const logEl = document.getElementById("log");
+      const log = (msg, cls) => {
+        statusEl.textContent = msg;
+        statusEl.className = cls || "";
+        console.log("[itens]", msg);
+      };
+      const logPersonagem = (msg, cls) => {
+        const linha = document.createElement("div");
+        if (cls) linha.className = cls;
+        linha.textContent = msg;
+        logEl.prepend(linha);
+        while (logEl.children.length > 30) logEl.lastElementChild.remove();
+      };
+
+      const ESPACOS = [
+        ["head", "capacete"],
+        ["chest", "peitoral"],
+        ["legs", "calças"],
+        ["feet", "botas"],
+      ];
+
+      /** A raiz dos assets: o zip guarda `assets/minecraft/...`; a lib às vezes aceita `minecraft/...`. */
+      async function acharRaiz(assets) {
+        for (const raiz of ["minecraft", "assets/minecraft"]) {
+          try {
+            const lista = await listDirectory(assets, `${raiz}/items`);
+            if (lista.length > 0) return raiz;
+          } catch (erro) {
+            console.warn("[itens] raiz falhou:", raiz, erro?.message ?? erro);
+          }
+        }
+        throw new Error("não achei a pasta de itens nos assets");
+      }
+
+      async function main() {
+        const t0 = performance.now();
+        let bytes;
+        try {
+          const resp = await fetch("/dev-assets/minecraft-26.3.zip");
+          if (!resp.ok) throw new Error("HTTP " + resp.status);
+          bytes = await resp.arrayBuffer();
+        } catch (erro) {
+          log(
+            "assets não encontrados: rode `node scripts/preparar-assets-demo.mjs <caminho-do-client.jar>` e recarregue. (" +
+              erro.message + ")",
+            "erro",
+          );
+          return;
+        }
+
+        log(`zip ${(bytes.byteLength / 1e6).toFixed(1)} MB ok, preparando…`);
+        // O demo usa o PRÓPRIO wrapper do pacote (a mesma porta que um host usa).
+        const renderizador = await DzBot.criarRenderizadorDeItens({
+          three: THREE,
+          biblioteca: {
+            configure,
+            prepareAssets,
+            renderItem,
+            parseItemDefinition,
+            resolveModelData,
+            loadModel,
+            listDirectory,
+          },
+          assets: bytes,
+          versao: "26.3",
+        });
+        const assets = renderizador.assets;
+        const raiz = await acharRaiz(assets);
+        log(`assets prontos em ${((performance.now() - t0) / 1000).toFixed(1)}s (raiz ${raiz})`, "ok");
+
+        /* ── texturas de armadura, direto do zip ─────────────────────────── */
+        const urlsDeTextura = new Map();
+        async function urlDaTextura(material, camada) {
+          const chave = `${material}/${camada}`;
+          if (urlsDeTextura.has(chave)) return urlsDeTextura.get(chave);
+          const caminho = `${raiz}/textures/entity/equipment/${camada}/${material}.png`;
+          const arquivo = await readFile(assets, caminho);
+          if (!arquivo) {
+            console.warn("[itens] textura ausente:", caminho);
+            return null;
+          }
+          const url = URL.createObjectURL(new Blob([arquivo], { type: "image/png" }));
+          urlsDeTextura.set(chave, url);
+          return url;
+        }
+        const cacheDeTexturas = new Map();
+        async function texturaThree(url) {
+          if (cacheDeTexturas.has(url)) return cacheDeTexturas.get(url);
+          const textura = await new THREE.TextureLoader().loadAsync(url);
+          textura.magFilter = THREE.NearestFilter;
+          textura.minFilter = THREE.NearestFilter;
+          // A mesma convenção do pacote: o v do modelo conta do TOPO da
+          // imagem (o Three, por padrão, inverteria a textura no upload).
+          textura.flipY = false;
+          textura.colorSpace = THREE.SRGBColorSpace;
+          cacheDeTexturas.set(url, textura);
+          return textura;
+        }
+        const materiais = DzBot.MATERIAIS_DE_ARMADURA;
+      /*
+       * O couro é a única armadura TINGIDA: a textura dele é cinza e a cor vem
+       * do item (a padrão do vanilla é #a06540). As outras já têm a cor no PNG.
+       */
+      const COR_DO_COURO = 0xa06540;
+      async function urlTingida(url, cor) {
+        const imagem = new Image();
+        imagem.src = url;
+        await imagem.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = imagem.width;
+        canvas.height = imagem.height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(imagem, 0, 0);
+        const dados = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const r = (cor >> 16) & 255;
+        const g = (cor >> 8) & 255;
+        const b = cor & 255;
+        for (let i = 0; i < dados.data.length; i += 4) {
+          if (dados.data[i + 3] === 0) continue;
+          dados.data[i] = (dados.data[i] * r) / 255;
+          dados.data[i + 1] = (dados.data[i + 1] * g) / 255;
+          dados.data[i + 2] = (dados.data[i + 2] * b) / 255;
+        }
+        ctx.putImageData(dados, 0, 0);
+        return canvas.toDataURL("image/png");
+      }
+      const urlsTingidas = new Map();
+      async function urlDaPeca(material, espaco) {
+        const url = await urlDaTextura(material, DzBot.camadaDaTextura(espaco));
+        if (!url || material !== "leather") return url;
+        if (!urlsTingidas.has(url)) urlsTingidas.set(url, await urlTingida(url, COR_DO_COURO));
+        return urlsTingidas.get(url);
+      }
+
+        /* ── itens 2D, um por um (preguiçosos: só o que aparece na tela) ─── */
+        const ids = await renderizador.listarItens();
+        document.getElementById("contagem-itens").textContent = `${ids.length} itens`;
+        const gradeItens = document.getElementById("grade-itens");
+        const fila = [];
+        let ativos = 0;
+        const bombear = () => {
+          while (ativos < 4 && fila.length > 0) {
+            const tarefa = fila.shift();
+            ativos += 1;
+            tarefa()
+              .catch((erro) => console.warn("[itens] sprite falhou:", erro))
+              .finally(() => {
+                ativos -= 1;
+                bombear();
+              });
+          }
+        };
+        const observador = new IntersectionObserver(
+          (entradas) => {
+            for (const entrada of entradas) {
+              if (!entrada.isIntersecting) continue;
+              observador.unobserve(entrada.target);
+              const celula = entrada.target;
+              fila.push(async () => {
+                const id = celula.dataset.item;
+                const canvas = celula.querySelector("canvas");
+                try {
+                  await renderizador.desenharSprite(id, canvas);
+                } catch (erro) {
+                  celula.querySelector(".nome").textContent = id + " ✗";
+                  throw erro;
+                }
+              });
+              bombear();
+            }
+          },
+          { rootMargin: "300px" },
+        );
+        for (const id of ids) {
+          const celula = document.createElement("div");
+          celula.className = "celula";
+          celula.dataset.item = id;
+          const canvas = document.createElement("canvas");
+          canvas.width = 64;
+          canvas.height = 64;
+          const nome = document.createElement("div");
+          nome.className = "nome";
+          nome.textContent = id;
+          celula.append(canvas, nome);
+          gradeItens.append(celula);
+          observador.observe(celula);
+        }
+        document.getElementById("filtro").addEventListener("input", (evento) => {
+          const busca = evento.target.value.trim().toLowerCase();
+          for (const celula of gradeItens.children) {
+            celula.classList.toggle(
+              "oculta",
+              busca.length > 0 && !celula.dataset.item.includes(busca),
+            );
+          }
+        });
+
+        /* ── uma malha de armadura em Three ──────────────────────────────── */
+        function geometriaDaCaixa(peca) {
+          const malha = DzBot.malhaDaCaixa(peca);
+          const geometria = new THREE.BufferGeometry();
+          geometria.setAttribute("position", new THREE.Float32BufferAttribute(malha.posicoes, 3));
+          geometria.setAttribute("normal", new THREE.Float32BufferAttribute(malha.normais, 3));
+          geometria.setAttribute("uv", new THREE.Float32BufferAttribute(malha.uvs, 2));
+          geometria.setIndex(malha.indices);
+          return geometria;
+        }
+        /*
+         * O manequim: a caixa de pele de cada parte (medida no GLB), em cinza,
+         * só para a peça de armadura ler como "vestida" e não como um recorte
+         * solto. Ele fica DENTRO da armadura (a peça é inflada por fora).
+         */
+        /*
+         * Centros no espaço do MODELO VANILLA (o mesmo das caixas de armadura,
+         * com Y para cima): pivô + origem + metade do tamanho. Misturar com as
+         * coordenadas do GLB deixaria o manequim fora da armadura.
+         */
+        const CAIXAS_DO_MANEQUIM = {
+          head: { centro: [0, 4, 0], tamanho: [8, 8, 8] },
+          body: { centro: [0, -6, 0], tamanho: [8, 12, 4] },
+          rightArm: { centro: [-6, -6, 0], tamanho: [4, 12, 4] },
+          leftArm: { centro: [6, -6, 0], tamanho: [4, 12, 4] },
+          rightLeg: { centro: [-1.9, -18, 0], tamanho: [4, 12, 4] },
+          leftLeg: { centro: [1.9, -18, 0], tamanho: [4, 12, 4] },
+        };
+        const materialDoManequim = new THREE.MeshLambertMaterial({ color: 0x6b7280 });
+        function grupoDaPeca(espaco, textura) {
+          const grupo = new THREE.Group();
+          for (const parte of DzBot.PARTES_POR_ESPACO[espaco]) {
+            const caixa = CAIXAS_DO_MANEQUIM[parte];
+            const manequim = new THREE.Mesh(
+              new THREE.BoxGeometry(caixa.tamanho[0] / 16, caixa.tamanho[1] / 16, caixa.tamanho[2] / 16),
+              materialDoManequim,
+            );
+            manequim.position.set(caixa.centro[0] / 16, caixa.centro[1] / 16, caixa.centro[2] / 16);
+            grupo.add(manequim);
+          }
+          for (const peca of DzBot.caixasDaPeca(espaco)) {
+            const material = new THREE.MeshLambertMaterial({
+              map: textura,
+              transparent: true,
+              alphaTest: 0.1,
+            });
+            if (materialAtual === "leather") material.color.setHex(COR_DO_COURO);
+            const malha = new THREE.Mesh(geometriaDaCaixa(peca), material);
+            const [px, py, pz] = DzBot.PIVOS_DAS_PARTES[peca.caixa.parte];
+            malha.position.set(px / 16, py / 16, pz / 16);
+            grupo.add(malha);
+          }
+          return grupo;
+        }
+
+        /* ── renderizadores compartilhados ──────────────────────────────── */
+        const dpr = Math.min(devicePixelRatio, 2);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(150, 150);
+
+        function cenaComLuz(grupo) {
+          const cena = new THREE.Scene();
+          cena.add(grupo);
+          cena.add(new THREE.AmbientLight(0xffffff, 1.6));
+          const luz = new THREE.DirectionalLight(0xffffff, 2.4);
+          luz.position.set(3, 6, 4);
+          cena.add(luz);
+          const box = new THREE.Box3().setFromObject(grupo);
+          const centro = box.getCenter(new THREE.Vector3());
+          const raio = box.getSize(new THREE.Vector3()).length() / 2 || 1;
+          const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+          const distancia = (raio / Math.tan((camera.fov * Math.PI) / 360)) * 1.35;
+          camera.position.set(centro.x + distancia * 0.35, centro.y + distancia * 0.25, centro.z + distancia);
+          camera.lookAt(centro);
+          return { cena, camera };
+        }
+
+        /* ── itens 3D girando ───────────────────────────────────────────── */
+        const ITENS_3D = [
+          "diamond_sword", "apple", "grass_block", "oak_planks", "crafting_table",
+          "torch", "glass", "golden_carrot", "sticky_piston", "diamond_helmet",
+          "redstone_lamp", "tnt",
+        ];
+        const cenas3d = [];
+        const grade3d = document.getElementById("grade3d");
+        for (const id of ITENS_3D) {
+          const celula = document.createElement("div");
+          celula.className = "celula";
+          const alvo = document.createElement("canvas");
+          alvo.width = 150 * dpr;
+          alvo.height = 150 * dpr;
+          alvo.style.width = "150px";
+          alvo.style.height = "150px";
+          alvo.style.imageRendering = "pixelated";
+          const tipo = document.createElement("div");
+          tipo.className = "tipo";
+          const nome = document.createElement("div");
+          nome.className = "nome";
+          nome.textContent = id;
+          celula.append(alvo, tipo, nome);
+          grade3d.append(celula);
+          try {
+            const grupo = await renderizador.carregarModelo3D(id);
+            const { cena, camera } = cenaComLuz(grupo);
+            cenas3d.push({ cena, camera, grupo, alvo });
+            tipo.textContent = "modelo";
+          } catch (erro) {
+            console.warn("[itens] loadModel falhou em", id, erro);
+            tipo.textContent = "✗ " + (erro && erro.message ? erro.message.slice(0, 40) : "erro");
+          }
+        }
+
+        /* ── armaduras, uma por uma ─────────────────────────────────────── */
+        const seletorMaterial = document.getElementById("material-armadura");
+        for (const material of materiais) {
+          seletorMaterial.append(new Option(material, material));
+        }
+        const gradeArmadura = document.getElementById("grade-armadura");
+        const celulasArmadura = [];
+        for (const [espaco, rotulo] of ESPACOS) {
+          const celula = document.createElement("div");
+          celula.className = "celula";
+          const alvo = document.createElement("canvas");
+          alvo.width = 150 * dpr;
+          alvo.height = 150 * dpr;
+          alvo.style.width = "150px";
+          alvo.style.height = "150px";
+          alvo.style.imageRendering = "pixelated";
+          const tipo = document.createElement("div");
+          tipo.className = "tipo";
+          tipo.textContent = DzBot.camadaDaTextura(espaco);
+          const nome = document.createElement("div");
+          nome.className = "nome";
+          nome.textContent = rotulo;
+          celula.append(alvo, tipo, nome);
+          gradeArmadura.append(celula);
+          celulasArmadura.push({ espaco, alvo, grupo: null, cena: null, camera: null });
+        }
+        let materialAtual = null;
+        async function montarArmaduras(material) {
+          materialAtual = material;
+          for (const celula of celulasArmadura) {
+            const camada = DzBot.camadaDaTextura(celula.espaco);
+            const url = await urlDaTextura(material, camada);
+            if (!url) continue;
+            const textura = await texturaThree(url);
+            if (materialAtual !== material) return; // trocou no meio da carga
+            if (celula.grupo) {
+              for (const filho of [...celula.grupo.children]) {
+                filho.geometry.dispose();
+                filho.material.dispose();
+              }
+              celula.cena.remove(celula.grupo);
+            }
+            const grupo = grupoDaPeca(celula.espaco, textura);
+            const { cena, camera } = cenaComLuz(grupo);
+            Object.assign(celula, { grupo, cena, camera });
+          }
+        }
+        seletorMaterial.addEventListener("change", () => {
+          void montarArmaduras(seletorMaterial.value);
+        });
+        await montarArmaduras(materiais[0]);
+
+        /* ── no personagem ──────────────────────────────────────────────── */
+        const palco = document.getElementById("palco");
+        const seletorPersonagem = document.getElementById("material-personagem");
+        for (const material of materiais) {
+          seletorPersonagem.append(new Option(material, material));
+        }
+        const handle = DzBot.mountCharacter({
+          canvas: palco,
+          model: "classic",
+          skinUrl: window.DemoSkin.paintSkin(7),
+          capeUrl: window.DemoSkin.paintCape(0.55),
+          camera: "corpo-inteiro",
+          groundShadow: true,
+          onReady: () => logPersonagem("personagem pronto", "ok"),
+          onError: (erro) => logPersonagem(`erro: ${erro?.message ?? erro}`, "erro"),
+        });
+        window.__demoHandle = handle;
+        const equipado = { head: false, chest: false, legs: false, feet: false };
+        const botoesPecas = new Map();
+        const botaoVestir = document.getElementById("vestir-conjunto");
+        async function aplicarArmadura() {
+          const material = seletorPersonagem.value;
+          const conjunto = {};
+          for (const [espaco] of ESPACOS) {
+            if (!equipado[espaco]) continue;
+            const url = await urlDaPeca(material, espaco);
+            if (url) conjunto[espaco] = url;
+          }
+          await handle.setArmor(Object.keys(conjunto).length > 0 ? conjunto : null);
+          for (const [espaco, botao] of botoesPecas) {
+            botao.setAttribute("aria-pressed", String(equipado[espaco]));
+          }
+          logPersonagem(
+            Object.keys(conjunto).length > 0
+              ? `armadura ${material}: ${Object.keys(conjunto).join(", ")}`
+              : "sem armadura",
+          );
+        }
+        document.getElementById("botoes-pecas").replaceChildren();
+        for (const [espaco, rotulo] of ESPACOS) {
+          const botao = document.createElement("button");
+          botao.textContent = rotulo;
+          botao.setAttribute("aria-pressed", "false");
+          botao.addEventListener("click", () => {
+            equipado[espaco] = !equipado[espaco];
+            void aplicarArmadura();
+          });
+          botoesPecas.set(espaco, botao);
+          document.getElementById("botoes-pecas").append(botao);
+        }
+        botaoVestir.addEventListener("click", () => {
+          for (const [espaco] of ESPACOS) equipado[espaco] = true;
+          void aplicarArmadura();
+        });
+        document.getElementById("tirar-armadura").addEventListener("click", () => {
+          for (const [espaco] of ESPACOS) equipado[espaco] = false;
+          void aplicarArmadura();
+        });
+        seletorPersonagem.addEventListener("change", () => void aplicarArmadura());
+
+        /* ── laço ───────────────────────────────────────────────────────── */
+        let t = 0;
+        let melhorIdx = 0;
+        function frame() {
+          t += 1;
+          renderer.setSize(150, 150);
+          for (const c of cenas3d) {
+            c.grupo.rotation.y = t * 0.02;
+            renderer.render(c.cena, c.camera);
+            const ctx = c.alvo.getContext("2d");
+            ctx.clearRect(0, 0, c.alvo.width, c.alvo.height);
+            ctx.drawImage(renderer.domElement, 0, 0, c.alvo.width, c.alvo.height);
+          }
+          // As armaduras giram em rodízio (uma por quadro): 32 células custam
+          // o mesmo que uma, e cada uma completa a volta em ~2 s.
+          if (celulasArmadura.length > 0) {
+            const celula = celulasArmadura[melhorIdx % celulasArmadura.length];
+            melhorIdx += 1;
+            if (celula.grupo) {
+              celula.grupo.rotation.y = t * 0.05;
+              renderer.render(celula.cena, celula.camera);
+              const ctx = celula.alvo.getContext("2d");
+              ctx.clearRect(0, 0, celula.alvo.width, celula.alvo.height);
+              ctx.drawImage(renderer.domElement, 0, 0, celula.alvo.width, celula.alvo.height);
+            }
+          }
+          requestAnimationFrame(frame);
+        }
+        frame();
+        // Ganchos de medição (o demo é o instrumento).
+        window.__armaduraDebug = { celulasArmadura, cacheDeTexturas, urlsDeTextura };
+        log(`tudo pronto em ${((performance.now() - t0) / 1000).toFixed(1)}s`, "ok");
+        window.__itensPronto = true;
+      }
+
+      main().catch((erro) => {
+        console.error(erro);
+        log("falhou: " + (erro && erro.message ? erro.message : erro), "erro");
+      });
+    </script>
+  </body>
+</html>

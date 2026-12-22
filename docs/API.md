@@ -155,6 +155,7 @@ interface CharacterSceneAdapter<TScene, TModel, TTexture> {
   render(scene: TScene, model: TModel): void;
   resize(scene: TScene, size: CharacterSceneSize): void;
   setHeldItem?(model: TModel, texture: TTexture | null): void;
+  setArmor?(model: TModel, armor: ArmorTextureSet<TTexture> | null): void;
   setCamera?(scene: TScene, config: CharacterCameraConfig): void;
   disposeModel(model: TModel): void;
   disposeScene(scene: TScene): void;
@@ -206,15 +207,17 @@ type CharacterMotion = Omit<EntradaDaPose, "t"> & { t?: number };
 //   fase?, noAr?, planando?, voandoCriativo?, agachado?, t? }
 ```
 
-Air inputs are read with priority (elytra > creative flight > fall) but only
-elytra produces a distinct pose; fall and creative flight keep the plain
-walk/stand (vanilla has no player pose for them) — `noAr`/`voandoCriativo`
-still appear in the returned telemetry. Postures (`postura`) and actions
-(`acao`) are applied on top and documented in section 6.
+Air inputs are read with priority (elytra > creative flight > fall). Elytra
+(`planando`) uses the vanilla glide pose; creative flight (`voandoCriativo`,
+or the `voando` posture) uses the flight pose added by this package; falling
+keeps the plain walk/stand. Postures (`postura`) and actions (`acao`) are
+applied on top and documented in section 6.
 
 Note: vanilla Minecraft has no distinct player pose for falling, creative
-flight or taking damage — those inputs keep the plain walk/stand (the red
-damage flash belongs to the host renderer, not to the pose).
+flight or taking damage. `voando` is an addition of this package (continuous
+in time and speed, so it never flickers); falling and damage keep the plain
+walk/stand (the red damage flash belongs to the host renderer, not to the
+pose).
 
 ### `createCharacterScene(adapter, options)` / `new CharacterScene(adapter, options)`
 
@@ -350,7 +353,7 @@ const handle = mountCharacter({
 
 Full options: `canvas` (required), `three` (required), `gltfLoader` +
 `modelBaseUrl` **or** `loadModel`, `model`, `skinUrl`, `capeUrl`,
-`heldItemUrl`, `camera`, `groundShadow`, `light`, `transparent`,
+`heldItemUrl`, `armorUrl` (per-slot textures), `camera`, `groundShadow`, `light`, `transparent`,
 `fieldOfView`, `cameraPosition`, `cameraTarget`, `width`, `height`,
 `pixelRatio`, `autoResize` (default `true`), `animate` (default `true`),
 `onReady`, `onError`, `onFrame`.
@@ -366,6 +369,7 @@ Handle:
 | `setSkin(source)` | URL or texture; owns what it loads |
 | `setCape(source \| null)` | URL, texture or `null` to remove |
 | `setHeldItem(source \| null)` | URL, texture or `null` to remove |
+| `setArmor(source \| null)` | `{ head?, chest?, legs?, feet? }` of URLs/textures, or `null` |
 | `setCamera(config \| preset)` | camera move |
 | `setModel(model)` | classic/slim swap |
 | `play(clip, options?)` | clip playback |
@@ -410,10 +414,11 @@ corpoSegueAHead(atual: number | null, cabeca: number, dt: number): number
 taxaDaFase(velocidade: number): number
 amplitudeDoPasso(velocidade: number): number
 curvaDoGolpe(acaoT: number): number
+suavizarPose(atual, alvo, taxa?, dt?): PoseDoPersonagem
 ```
 
 ```ts
-const POSTURAS = ["em-pe", "nadando", "escalando", "sentado", "montado", "deitado"] as const;
+const POSTURAS = ["em-pe", "nadando", "escalando", "sentado", "montado", "deitado", "voando"] as const;
 const ACOES = ["nenhuma", "atacar", "usar-item", "defender", "mirar", "levar-dano", "morrer"] as const;
 
 interface EntradaDaPose {
@@ -461,4 +466,67 @@ curve (`sin(Ease.outQuart(t) * π)`).
 distance, not by a fixed timer.
 
 Constants: `SPRINT_SPEED` (4.3176 blocks/s), `BREATH_AMPLITUDE`,
-`ROTATION_DAMP`, `BLEND_DAMP`.
+`ROTATION_DAMP`, `BLEND_DAMP`, `POSE_BLEND_DAMP` (the pose cross-fade the
+scene applies every frame).
+
+`voando` is an addition of this package (vanilla has no creative-flight
+pose): a continuous hover with the torso leaning with speed, arms swept out
+and legs trailing. The elytra glide (`planando`) is the vanilla pose and
+wins over it. `suavizarPose` interpolates the drawn pose (bones, hip, root
+and offsets) by the shortest path, keeping the target's telemetry.
+
+## 7. Itens e armaduras
+
+### `criarRenderizadorDeItens(options)`
+
+Items from the real game assets. The heavy geometry (item JSON models,
+block models, per-face UVs, display transforms, tints) comes from
+[`block-model-renderer`](https://github.com/ewanhowell5195/block-model-renderer)
+(MPL-2.0), an **optional** dependency the host imports and passes in; this
+package never imports it by name (so the build has no ESM/wasm dependency of
+the browser library).
+
+```ts
+import * as THREE from "three";
+import * as biblioteca from "block-model-renderer";
+import { criarRenderizadorDeItens } from "@duguedark/character-renderer/item";
+
+const renderizador = await criarRenderizadorDeItens({
+  three: THREE,
+  biblioteca,
+  assets: await fetch("assets.zip").then((r) => r.arrayBuffer()),
+  versao: "26.3",
+});
+const ids = await renderizador.listarItens();        // all item ids
+await renderizador.desenharSprite("diamond_sword", canvas);
+const grupo = await renderizador.carregarModelo3D("grass_block");
+```
+
+The assets are the game's own (textures/models), supplied by the host as a
+zip or folder: none of the Mojang assets are shipped in this package.
+
+### Armor data (`./item` and the main entry)
+
+Worn armor is the humanoid model, not an item model. The descriptors come
+from the 26.3 client bytecode:
+
+```ts
+type EspacoDeArmadura = "head" | "chest" | "legs" | "feet";
+const CAIXAS_DA_ARMADURA: readonly CaixaDaArmadura[];
+const PARTES_POR_ESPACO: Record<EspacoDeArmadura, readonly ParteDaArmadura[]>;
+const PIVOS_DAS_PARTES: Record<ParteDaArmadura, readonly [number, number, number]>;
+const AJUSTE_DO_RIG: Record<ParteDaArmadura, readonly [number, number, number]>;
+const MATERIAIS_DE_ARMADURA = ["leather", "chainmail", "copper", "iron", "gold", "diamond", "netherite", "turtle_scute"];
+caixasDaPeca(espaco): readonly CaixaDaPeca[];
+malhaDaCaixa(peca): MalhaDaCaixa; // { posicoes, normais, uvs, indices }
+uvDaCaixa(u, v, largura, altura, profundidade): FacesDaCaixa;
+inflacaoDoEspaco(espaco): number; // 0.5 (legs) or 1.0
+camadaDaTextura(espaco): "humanoid" | "humanoid_leggings";
+caminhoDaTextura(material, espaco): string;
+```
+
+Conventions: texels (1/16 block), +Y up, `u` growing as seen from outside each
+face, texture `v` counted from the top of the image (load armor textures with
+`flipY = false`, as `loadCharacterTexture` does). `AJUSTE_DO_RIG` compensates
+the difference between our GLB bone pivots and the vanilla model pivots (the
+`Body` bone pivots at the hip, 12 texels below the vanilla origin).

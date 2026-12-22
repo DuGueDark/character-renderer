@@ -17,3 +17,13 @@ DzBot's copies remove the GLB's embedded `images`, `textures`, and material
 texture references. Their mesh and animation buffer is unchanged; the site
 applies the Minecraft player's skin and cape at runtime. No Zalith rendering
 code, launcher UI, or embedded sample skin/cape image is included here.
+
+# Item rendering
+
+`demo/itens.html` renders items with
+[block-model-renderer](https://github.com/ewanhowell5195/block-model-renderer)
+(MPL-2.0, by Ewan Howell), which the demo loads from the host's own
+`node_modules` through an import map. The library is **not** bundled,
+vendored or redistributed in this package; `criarRenderizadorDeItens` only
+accepts it as an injected dependency. The game assets (textures and models)
+are Mojang's and are supplied by the user, never shipped here.

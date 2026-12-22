@@ -9,6 +9,12 @@ import type {
   CharacterSceneSize,
 } from "../runtime/types.js";
 import type { PoseDoPersonagem } from "../animation/vanilla.js";
+import {
+  AJUSTE_DO_RIG,
+  caixasDaPeca,
+  malhaDaCaixa,
+  type CaixaDaPeca,
+} from "../item/armadura.js";
 
 interface VectorPort {
   x: number;
@@ -40,6 +46,12 @@ interface MaterialPort {
   dispose?(): void;
 }
 
+interface GeometryPort {
+  dispose?(): void;
+  setAttribute?(name: string, attribute: unknown): void;
+  setIndex?(index: number[]): void;
+}
+
 interface Object3DPort {
   name: string;
   parent?: Object3DPort | null;
@@ -50,7 +62,7 @@ interface Object3DPort {
   visible: boolean;
   isMesh?: boolean;
   material?: MaterialPort | MaterialPort[];
-  geometry?: { dispose?(): void };
+  geometry?: GeometryPort;
   renderOrder?: number;
   frustumCulled?: boolean;
   add(...objects: Object3DPort[]): void;
@@ -128,6 +140,16 @@ interface ThreeRuntime {
   }) => MaterialPort;
   Mesh: new (geometry: unknown, material: unknown) => Object3DPort;
   PlaneGeometry: new (width?: number, height?: number) => { dispose?(): void };
+  /**
+   * Opcionais: só quem pede armadura precisa deles.
+   *
+   * A armadura é uma malha própria (6 quads por caixa, UV do atlas 64×32), e
+   * montá-la com `PlaneGeometry` exigiria reescrever atributos de qualquer
+   * jeito. Sem estes dois, `setArmor` falha com uma mensagem clara em vez de
+   * desenhar nada (armadura que não aparece é o pior resultado).
+   */
+  BufferGeometry?: new () => GeometryPort;
+  Float32BufferAttribute?: new (array: number[], itemSize: number) => unknown;
   DataTexture: new (
     data: Uint8Array,
     width: number,
@@ -173,6 +195,8 @@ export interface ThreeSceneContext {
   bindQuaternions: Map<string, QuaternionPort>;
   bindPositions: Map<string, { x: number; y: number; z: number }>;
   heldItem: Object3DPort | null;
+  /** Malhas de armadura criadas pelo adaptador (para limpar ao trocar). */
+  armor: Object3DPort[];
   ground: Object3DPort | null;
   euler: EulerPort;
   deltaQuaternion: QuaternionPort;
@@ -204,7 +228,7 @@ function isCapeMesh(object: Object3DPort): boolean {
 
 /** Malhas que o adaptador criou (não fazem parte do GLB nem da skin). */
 function isAdapterMesh(object: Object3DPort): boolean {
-  return object.name === "HeldItem";
+  return object.name === "HeldItem" || object.name.startsWith("Armor_");
 }
 
 function meshObjects(root: Object3DPort): Object3DPort[] {
@@ -285,6 +309,31 @@ function criarSombraDeContato(runtime: ThreeRuntime): Object3DPort {
 }
 
 /**
+ * A malha da armadura vinda do descritor puro: o adaptador só troca arrays por
+ * tipos do Three. A geometria em si (UV, ordem, normal) mora no
+ * `malhaDaCaixa`, para o demo e o adaptador não divergirem.
+ */
+function construirGeometriaDaArmadura(
+  runtime: ThreeRuntime,
+  peca: CaixaDaPeca,
+): GeometryPort {
+  const BufferGeometry = runtime.BufferGeometry;
+  const Attribute = runtime.Float32BufferAttribute;
+  if (!BufferGeometry || !Attribute) {
+    throw new Error(
+      "Para desenhar armadura o namespace Three precisa de BufferGeometry e Float32BufferAttribute",
+    );
+  }
+  const malha = malhaDaCaixa(peca);
+  const geometria = new BufferGeometry();
+  geometria.setAttribute?.("position", new Attribute(malha.posicoes, 3));
+  geometria.setAttribute?.("normal", new Attribute(malha.normais, 3));
+  geometria.setAttribute?.("uv", new Attribute(malha.uvs, 2));
+  geometria.setIndex?.(malha.indices);
+  return geometria;
+}
+
+/**
  * Three.js adapter built against the stable scene/animation subset shared by
  * Three 0.128 and 0.186. The Three namespace is injected, so the package never
  * installs or bundles its own copy.
@@ -357,6 +406,7 @@ export function createThreeCharacterAdapter(
         bindQuaternions: new Map(),
         bindPositions: new Map(),
         heldItem: null,
+        armor: [],
         ground,
         euler: new runtime.Euler(),
         deltaQuaternion: new runtime.Quaternion(),
@@ -490,6 +540,51 @@ export function createThreeCharacterAdapter(
       context.heldItem = item;
     },
 
+    setArmor(model, armor): void {
+      const context = findContextForModel(model);
+      if (!context) return;
+
+      /*
+       * A armadura é filha dos OSSOS: cada caixa vira uma malha com o pivô do
+       * osso, então a pose (andar, atacar, deitar) a leva junto sem nenhuma
+       * conta de acompanhamento. Trocar a armadura limpa a anterior por
+       * inteiro (geometria e material inclusos) para não vazar na GPU.
+       */
+      const limpar = (malha: Object3DPort): void => {
+        malha.parent?.remove(malha);
+        malha.geometry?.dispose?.();
+        for (const material of objectMaterials(malha)) material.dispose?.();
+      };
+      for (const malha of context.armor) limpar(malha);
+      context.armor.length = 0;
+      if (!armor) return;
+
+      for (const espaco of ["head", "chest", "legs", "feet"] as const) {
+        const textura = armor[espaco];
+        if (!textura) continue;
+        for (const peca of caixasDaPeca(espaco)) {
+          const osso = context.bones.get(peca.caixa.parte);
+          if (!osso) continue;
+          const geometria = construirGeometriaDaArmadura(runtime, peca);
+          const material = new runtime.MeshLambertMaterial({
+            map: textura,
+            transparent: true,
+            alphaTest: 0.1,
+            side: runtime.FrontSide,
+          });
+          const malha = new runtime.Mesh(geometria, material);
+          malha.name = `Armor_${espaco}_${peca.caixa.parte}`;
+          // O pivô do osso do GLB não é o do vanilla (ver AJUSTE_DO_RIG).
+          const ajuste = AJUSTE_DO_RIG[peca.caixa.parte];
+          malha.position.set(ajuste[0] / 16, ajuste[1] / 16, ajuste[2] / 16);
+          malha.renderOrder = 2;
+          malha.frustumCulled = false;
+          osso.add(malha);
+          context.armor.push(malha);
+        }
+      }
+    },
+
     setCamera(context, config): void {
       const camera = context.camera;
       if (config.position) camera.position.set(...config.position);
@@ -599,7 +694,10 @@ export function createThreeCharacterAdapter(
       context?.mixer?.stopAllAction();
       context?.mixer?.uncacheRoot(model.scene);
       model.scene.parent?.remove(model.scene);
-      if (context) context.heldItem = null;
+      if (context) {
+        context.heldItem = null;
+        context.armor.length = 0;
+      }
       for (const mesh of meshObjects(model.scene)) {
         mesh.geometry?.dispose?.();
         for (const material of objectMaterials(mesh)) material.dispose?.();
@@ -620,6 +718,7 @@ export function createThreeCharacterAdapter(
       context.bindQuaternions.clear();
       context.bindPositions.clear();
       context.heldItem = null;
+      context.armor.length = 0;
     },
 
     getSceneObjects(context) {

@@ -6,6 +6,7 @@ import type {
   EntradaDaPose,
   PoseDoPersonagem,
 } from "../animation/vanilla.js";
+import type { EspacoDeArmadura } from "../item/armadura.js";
 
 export interface CharacterSceneConfig {
   model: CharacterModelAsset;
@@ -66,6 +67,14 @@ export interface CharacterSceneAdapter<TScene, TModel, TTexture> {
   resize(scene: TScene, size: CharacterSceneSize): void;
   /** Opcional: item na mão direita (null limpa). */
   setHeldItem?(model: TModel, texture: TTexture | null): void;
+  /**
+   * Opcional: armadura vestida, por espaço (null tira todas).
+   *
+   * O host entrega a TEXTURA de cada espaço (o adaptador decide onde ela
+   * encaixa): capacete/peitoral/botas leem a textura `humanoid` e as calças,
+   * a `humanoid_leggings` do mesmo material.
+   */
+  setArmor?(model: TModel, armor: ArmorTextureSet<TTexture> | null): void;
   /** Opcional: move a câmera do enquadramento. */
   setCamera?(scene: TScene, config: CharacterCameraConfig): void;
   disposeModel(model: TModel): void;
@@ -78,3 +87,8 @@ export interface CharacterSceneAdapter<TScene, TModel, TTexture> {
 }
 
 export type CharacterMotion = Omit<EntradaDaPose, "t"> & { t?: number };
+
+/** As texturas de armadura por espaço (o valor é do adaptador). */
+export type ArmorTextureSet<TTexture> = Partial<
+  Record<EspacoDeArmadura, TTexture | null>
+>;

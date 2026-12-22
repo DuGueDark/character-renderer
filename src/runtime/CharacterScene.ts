@@ -5,8 +5,14 @@ import {
   type CharacterModelAsset,
   type CharacterModelInput,
 } from "../assets/character-models.js";
-import { computarPoseDoPersonagem } from "../animation/vanilla.js";
+import {
+  computarPoseDoPersonagem,
+  POSE_BLEND_DAMP,
+  suavizarPose,
+  type PoseDoPersonagem,
+} from "../animation/vanilla.js";
 import type {
+  ArmorTextureSet,
   CharacterCameraConfig,
   CharacterClipOptions,
   CharacterMotion,
@@ -97,6 +103,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
   private skin: TTexture | null = null;
   private cape: TTexture | null = null;
   private heldItem: TTexture | null = null;
+  private armor: ArmorTextureSet<TTexture> | null = null;
   private hasSkin = false;
   private hasCape = false;
   private hasHeldItem = false;
@@ -107,6 +114,15 @@ export class CharacterScene<TScene, TModel, TTexture> {
     speed: 1,
   };
   private motion: CharacterMotion | null = null;
+  /**
+   * A última pose DESENHADA, para a próxima ser interpolada a partir dela.
+   *
+   * ⭐ Trocar de postura (em pé → deitado, andar → sentado) é um degrau nos
+   * ângulos; sem este estado a troca aparece como um corte seco no meio do
+   * quadro. Ele guarda o que está na tela, não o alvo, para a suavização ser
+   * exponencial de verdade (e nunca passar do alvo).
+   */
+  private poseSuave: PoseDoPersonagem | null = null;
   private elapsedSeconds = 0;
   private disposed = false;
 
@@ -200,6 +216,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
       if (this.hasSkin && this.skin !== null) this.adapter.setSkin(loaded, this.skin);
       if (this.hasCape) this.adapter.setCape(loaded, this.cape);
       if (this.hasHeldItem) this.adapter.setHeldItem?.(loaded, this.heldItem);
+      if (this.armor) this.adapter.setArmor?.(loaded, this.armor);
       if (this.selectedClip && reaplicarClipe) {
         const played = this.adapter.playClip(
           this.scene,
@@ -228,13 +245,31 @@ export class CharacterScene<TScene, TModel, TTexture> {
 
   private applyCurrentPose(): void {
     if (!this.model) return;
-    this.adapter.applyPose(
-      this.model,
-      computarPoseDoPersonagem({
-        ...(this.motion ?? REPOUSO),
-        t: this.motion?.t ?? this.elapsedSeconds,
-      }),
-    );
+    this.aplicarPoseSuave(1 / 60);
+  }
+
+  /** A pose-alvo agora (sem suavização). */
+  private poseAlvo(): PoseDoPersonagem {
+    return computarPoseDoPersonagem({
+      ...(this.motion ?? REPOUSO),
+      t: this.motion?.t ?? this.elapsedSeconds,
+    });
+  }
+
+  /**
+   * Interpola a pose na tela até a pose-alvo e a aplica.
+   *
+   * A suavização é exponencial (independe da taxa de quadros) e mora aqui, na
+   * cena, porque é ela que vê o `dt`: o `computarPoseDoPersonagem` continua
+   * PURO e exato (os specs medem os valores do vanilla direto nele).
+   */
+  private aplicarPoseSuave(dt: number): void {
+    if (!this.model) return;
+    const alvo = this.poseAlvo();
+    this.poseSuave = this.poseSuave
+      ? suavizarPose(this.poseSuave, alvo, POSE_BLEND_DAMP, dt)
+      : alvo;
+    this.adapter.applyPose(this.model, this.poseSuave);
   }
 
   get sceneObjects(): ReturnType<NonNullable<CharacterSceneAdapter<TScene, TModel, TTexture>["getSceneObjects"]>> | null {
@@ -262,6 +297,16 @@ export class CharacterScene<TScene, TModel, TTexture> {
     this.heldItem = texture;
     this.hasHeldItem = true;
     if (this.model) this.adapter.setHeldItem?.(this.model, texture);
+  }
+
+  /**
+   * Armadura vestida por espaço (null tira todas). Vale antes ou depois da
+   * carga: o que foi pedido é reaplicado no modelo novo.
+   */
+  setArmor(armor: ArmorTextureSet<TTexture> | null): void {
+    if (this.disposed) return;
+    this.armor = armor;
+    if (this.model) this.adapter.setArmor?.(this.model, armor);
   }
 
   /**
@@ -309,15 +354,11 @@ export class CharacterScene<TScene, TModel, TTexture> {
     if (this.disposed) return;
     this.motion = motion;
     this.selectedClip = null;
+    // Voltar ao repouso não é uma transição: ele é o estado neutro.
+    if (motion === null) this.poseSuave = null;
     if (!this.model) return;
     this.adapter.stopClips(this.scene, this.model, 0.2);
-    this.adapter.applyPose(
-      this.model,
-      computarPoseDoPersonagem({
-        ...(motion ?? REPOUSO),
-        t: motion?.t ?? this.elapsedSeconds,
-      }),
-    );
+    this.aplicarPoseSuave(1 / 60);
   }
 
   update(deltaSeconds: number, beforeRender?: () => void): void {
@@ -329,13 +370,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
 
     this.adapter.update(this.scene, this.model, dt);
     if (this.motion) {
-      this.adapter.applyPose(
-        this.model,
-        computarPoseDoPersonagem({
-          ...this.motion,
-          t: this.motion.t ?? this.elapsedSeconds,
-        }),
-      );
+      this.aplicarPoseSuave(dt);
     }
     beforeRender?.();
     this.adapter.render(this.scene, this.model);
@@ -367,6 +402,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
     this.skin = null;
     this.cape = null;
     this.heldItem = null;
+    this.armor = null;
     this.motion = null;
   }
 }

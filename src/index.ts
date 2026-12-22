@@ -40,6 +40,7 @@ export {
 } from "./three/loaders.js";
 
 export type {
+  ArmorTextureSet,
   CharacterClipOptions,
   CharacterMotion,
   CharacterSceneAdapter,
@@ -48,3 +49,5 @@ export type {
 } from "./runtime/types.js";
 
 export * from "./animation/vanilla.js";
+export * from "./item/armadura.js";
+export * from "./item/index.js";

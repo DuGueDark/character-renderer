@@ -92,7 +92,8 @@ deslocamentos, fase, amplitude, yaw do corpo e da cabeça) a partir de:
   (é a distância percorrida que move as pernas, como no `WalkAnimationState`);
 - **pitch, yaw da cabeça, yaw do corpo e yaw de referência**;
 - **estados**: no ar, agachado, planando de elytra, voo criativo;
-- **postura**: em pé (padrão), nadando, escalando, sentado, montado ou deitado;
+- **postura**: em pé (padrão), nadando, escalando, sentado, montado,
+  deitado ou voando;
 - **ação**: nenhuma (padrão), atacar, usar item, defender, mirar, levar dano ou
   morrer (com progresso `acaoT` opcional para o golpe);
 - `fase` opcional (acumulador) ou derivada do tempo;
@@ -104,6 +105,11 @@ O que a pose cobre:
   lateral de 0,005) e o balanço ocioso dos braços (`bobModelPart`);
 - **elytra/planando**: a cabeça a −45° e o **modelo inteiro** girado a −90°
   (menos o pitch), como o `AvatarRenderer` — centrado na câmera de prévia;
+- **voo criativo (`voando`)**: ⚠️ acréscimo NOSSO (o vanilla não tem pose de
+  voo criativo) — flutua acima do chão, o tronco inclina na razão da
+  velocidade, a cabeça compensa, os braços varrem para fora/atrás e as pernas
+  vão juntas atrás, com micro-alternância assimétrica. Tudo é contínuo em `t`
+  e em `velocidade` (nunca pisca entre quadros);
 - **natação**: as três fases da braçada do 26.3 (tempo 0–14, 14–22, 22–26),
   pernas batendo e o corpo na horizontal;
 - **montaria**: rotações exatas do passageiro (−π/5 nos braços, −9π/20 nas
@@ -125,14 +131,21 @@ O que a pose cobre:
   absolutas; o nosso GLB tem `Body` como pai de `Head`/braços, então a pose é
   convertida para local no fim (`localizar`).
 
-O vanilla **não tem pose própria** para queda, voo criativo nem levar dano:
-nesse caso o personagem fica na caminhada normal (o flash vermelho de dano é
-do renderer do host, não da pose).
+O vanilla **não tem pose própria** para queda nem levar dano: nesse caso o
+personagem fica na caminhada normal (o flash vermelho de dano é do renderer
+do host, não da pose). Para voo criativo o vanilla também não tem pose — a
+`voando` é uma acréscimo nosso, marcado como tal no código.
+
+As trocas de postura são **interpoladas** na cena (`suavizarPose`, taxa
+`POSE_BLEND_DAMP`): os ângulos caminham pelo caminho mais curto até a pose
+nova em ~0,2 s em vez de cortar no meio do quadro, e a telemetria (postura,
+ação, fase) vem sempre do alvo.
 
 Funções puras exportadas para reaproveitar a matemática fora do renderizador:
 `menorDelta`, `suavizar`, `suavizarAngulo`, `corpoSegueAHead`, `taxaDaFase`,
 `amplitudeDoPasso`, `curvaDoGolpe`, `SPRINT_SPEED`, `BREATH_AMPLITUDE`,
-`ROTATION_DAMP`, `BLEND_DAMP`, as listas `POSTURAS` e `ACOES`, além dos tipos
+`ROTATION_DAMP`, `BLEND_DAMP`, `POSE_BLEND_DAMP`, `suavizarPose`, as listas
+`POSTURAS` e `ACOES`, além dos tipos
 `EntradaDaPose`, `PoseDoPersonagem`, `OssosDoPersonagem`, `Angulo`,
 `PosturaDoPersonagem`, `AcaoDoPersonagem`, `RaizDaPose`.
 
@@ -232,9 +245,11 @@ carregador e Three.js já estão dentro.
 
 ## 8. Verificação
 
-- `npm test`: build completo (ESM + CJS + 3 bundles) e **35 testes** em
+- `npm test`: build completo (ESM + CJS + 3 bundles) e **49 testes** em
   `node --test` (11 originais + 7 da camada de navegador/troca de modelo +
-  12 de poses, posturas e ações + 5 de item na mão, câmera e sombra).
+  16 de poses, posturas, ações, voo e suavização + 5 de item na mão, câmera
+  e sombra + 7 de armadura (UV, caixas, malha, espaços) + 3 do renderizador
+  de itens).
 - As poses foram desenhadas num Chrome real (headless, WebGL 2 via
   SwiftShader) numa folha de contato pelo próprio renderizador, e corrigidas
   depois de OLHADAS (deitado com o eixo errado, sentado sem afastamento,
@@ -243,3 +258,27 @@ carregador e Three.js já estão dentro.
   de aproximação.
 - O bundle leve foi exercitado com Three.js 0.186 injetado por import map e o
   modelo servido de `assets/`.
+- A galeria de itens e armaduras (`demo/itens.html`) foi medida num Chrome
+  real com os assets do 26.3: 1658 itens listados, sprites 2D, 12 modelos 3D
+  girando, as 4 peças de armadura e o conjunto vestido no personagem, com
+  **0 erros de console**.
+
+## 9. Itens e armaduras
+
+Itens reais do jogo, desenhados a partir dos assets do client:
+
+- **`criarRenderizadorDeItens({ three, biblioteca, assets, versao })`** (subcaminho
+  `./item`): recebe o `block-model-renderer` (MPL-2.0) **já importado pelo host**
+  como dependência opcional, prepara os assets uma vez e devolve
+  `listarItens()`, `desenharSprite(id, canvas)` e `carregarModelo3D(id)`.
+  Nenhum asset da Mojang vem no pacote: o host fornece o zip/pasta do jogo.
+- **Armaduras vestidas** (o modelo humanóide, não um modelo de item): as
+  caixas, o UV e as regras por espaço foram lidos do bytecode do 26.3 e são
+  exportados como dados puros (`CAIXAS_DA_ARMADURA`, `PARTES_POR_ESPACO`,
+  `PIVOS_DAS_PARTES`, `AJUSTE_DO_RIG`, `caixasDaPeca`, `uvDaCaixa`,
+  `malhaDaCaixa`, `MATERIAIS_DE_ARMADURA`, `caminhoDaTextura`). Só as
+  calças usam a inflação interna (0,5); o resto usa a externa (1,0) e as
+  pernas encolhem 0,1.
+- **Na cena**: `CharacterScene.setArmor({ head, chest, legs, feet })` ou o
+  `handle.setArmor(...)` do `mountCharacter` (URL/textura por espaço; veja
+  `armorUrl`).

@@ -18,10 +18,12 @@ import type {
   CharacterModelInput,
 } from "../assets/character-models.js";
 import type {
+  ArmorTextureSet,
   CharacterCameraConfig,
   CharacterClipOptions,
   CharacterMotion,
 } from "../runtime/types.js";
+import type { EspacoDeArmadura } from "../item/armadura.js";
 import type { CameraPreset } from "../runtime/CharacterScene.js";
 
 /** The texture type of the Three.js adapter (opaque to the core). */
@@ -45,6 +47,12 @@ export interface MountCharacterOptions {
   capeUrl?: string | null;
   /** Textura do item na mão direita. */
   heldItemUrl?: string | null;
+  /**
+   * Armadura vestida por espaço: URL/data URL da textura (ou a textura já
+   * carregada). Capacete, peitoral e botas usam a textura `humanoid`; as
+   * calças, a `humanoid_leggings`.
+   */
+  armorUrl?: Partial<Record<EspacoDeArmadura, string | ThreeTexture | null>> | null;
   /** Enquadramento inicial (preset ou campos parciais). */
   camera?: CameraPreset | CharacterCameraConfig;
   /** Sombra de contato no chão. Defaults to `false`. */
@@ -86,6 +94,8 @@ export interface CharacterMount {
   setCape(source: string | ThreeTexture | null): Promise<void>;
   /** Load and apply the right-hand item, or remove it with `null`. */
   setHeldItem(source: string | ThreeTexture | null): Promise<void>;
+  /** Load and apply worn armor per slot, or remove all with `null`. */
+  setArmor(source: ArmorTextureSet<string | ThreeTexture> | null): Promise<void>;
   /** Move the camera (a preset name or partial fields). */
   setCamera(config: CameraPreset | CharacterCameraConfig): void;
   /** Swap classic ↔ slim keeping skin, cape, clip and motion. */
@@ -195,9 +205,12 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
   let ownedSkin: ThreeTexture | null = null;
   let ownedCape: ThreeTexture | null = null;
   let ownedHeldItem: ThreeTexture | null = null;
+  /** Texturas de armadura que ESTE handle carregou (as do host não são nossas). */
+  const ownedArmor = new Map<EspacoDeArmadura, ThreeTexture>();
   let skinGeneration = 0;
   let capeGeneration = 0;
   let heldItemGeneration = 0;
+  let armorGeneration = 0;
 
   const reportError = (error: unknown) => {
     try {
@@ -327,6 +340,45 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     disposeTexture(previous);
   };
 
+  const setArmor = async (
+    source: ArmorTextureSet<string | ThreeTexture> | null,
+  ): Promise<void> => {
+    const generation = ++armorGeneration;
+    if (source === null) {
+      character.setArmor(null);
+      for (const textura of ownedArmor.values()) disposeTexture(textura);
+      ownedArmor.clear();
+      return;
+    }
+    const resolvido: ArmorTextureSet<ThreeTexture> = {};
+    const carregadas = new Map<EspacoDeArmadura, ThreeTexture>();
+    try {
+      for (const espaco of ["head", "chest", "legs", "feet"] as const) {
+        const valor = source[espaco];
+        if (valor === null || valor === undefined) continue;
+        if (typeof valor === "string") {
+          // UV de armadura é o layout do Minecraft: flipY padrão (como a pele).
+          const textura = await loadCharacterTexture(options.three, valor);
+          carregadas.set(espaco, textura);
+          resolvido[espaco] = textura;
+        } else {
+          resolvido[espaco] = valor;
+        }
+      }
+    } catch (error) {
+      for (const textura of carregadas.values()) disposeTexture(textura);
+      throw error;
+    }
+    if (disposed || generation !== armorGeneration) {
+      for (const textura of carregadas.values()) disposeTexture(textura);
+      return;
+    }
+    character.setArmor(resolvido);
+    for (const textura of ownedArmor.values()) disposeTexture(textura);
+    ownedArmor.clear();
+    for (const [espaco, textura] of carregadas) ownedArmor.set(espaco, textura);
+  };
+
   resize();
 
   character.ready.then(
@@ -346,6 +398,7 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
   if (options.skinUrl) void setSkin(options.skinUrl).catch(reportError);
   if (options.capeUrl) void setCape(options.capeUrl).catch(reportError);
   if (options.heldItemUrl) void setHeldItem(options.heldItemUrl).catch(reportError);
+  if (options.armorUrl) void setArmor(options.armorUrl).catch(reportError);
 
   if ((options.autoResize ?? true) && typeof win.ResizeObserver === "function") {
     resizeObserver = new win.ResizeObserver(() => resize());
@@ -362,6 +415,7 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     setSkin,
     setCape,
     setHeldItem,
+    setArmor,
     setCamera: (config) => character.setCamera(config),
     setModel: (model) => character.setModel(model),
     play: (clip, clipOptions) => character.playAnimation(clip, clipOptions),
@@ -387,6 +441,8 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
       disposeTexture(ownedSkin);
       disposeTexture(ownedCape);
       disposeTexture(ownedHeldItem);
+      for (const textura of ownedArmor.values()) disposeTexture(textura);
+      ownedArmor.clear();
       ownedSkin = null;
       ownedCape = null;
       ownedHeldItem = null;

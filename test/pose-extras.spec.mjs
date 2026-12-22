@@ -36,7 +36,7 @@ test("the posture and action catalogs are exported and default to the standing p
   });
 
   // Valor desconhecido (host com enum velho) cai no padrão em vez de quebrar.
-  const invalida = pose({ postura: "voando", acao: "dancar" });
+  const invalida = pose({ postura: "pulando", acao: "dancar" });
   assert.equal(invalida.postura, "em-pe");
   assert.equal(invalida.acao, "nenhuma");
 });
@@ -197,6 +197,56 @@ test("clip playback speed is clamped and reaches the adapter", async () => {
   character.dispose();
 });
 
+test("flight hovers off the ground, sweeps the arms out and trails the legs", () => {
+  const voando = pose({ postura: "voando", velocidade: 3, pitch: 0.15 });
+  assert.ok(voando.quadril.y > 0, "o voo sobe do chão");
+  assert.ok(voando.ossos.body.x > 0, "o tronco inclina para a frente");
+  assert.ok(voando.ossos.leftArm.z < 0 && voando.ossos.rightArm.z > 0, "os braços abrem");
+  assert.ok(voando.ossos.leftLeg.x < 0 && voando.ossos.rightLeg.x < 0, "as pernas vão atrás");
+
+  // O flag medido (voo criativo) dá a MESMA pose quando a postura é o padrão.
+  const peloFlag = pose({ voandoCriativo: true, velocidade: 3, pitch: 0.15 });
+  assert.deepEqual(peloFlag.ossos, voando.ossos);
+  assert.deepEqual(peloFlag.quadril, voando.quadril);
+
+  // Uma postura explícita (sentado) vence o flag.
+  const sentado = pose({ voandoCriativo: true, postura: "sentado" });
+  assert.equal(sentado.postura, "sentado");
+});
+
+test("flight is continuous: no jump between neighbouring frames", () => {
+  let maiorSalto = 0;
+  for (let t = 0; t < 6; t += 0.05) {
+    const a = pose({ postura: "voando", t, velocidade: 2.5 });
+    const b = pose({ postura: "voando", t: t + 0.01, velocidade: 2.5 });
+    for (const eixo of ["x", "y", "z"]) {
+      for (const osso of ["body", "head", "leftArm", "rightArm", "leftLeg", "rightLeg"]) {
+        maiorSalto = Math.max(maiorSalto, Math.abs(b.ossos[osso][eixo] - a.ossos[osso][eixo]));
+      }
+    }
+  }
+  assert.ok(maiorSalto < 0.01, `salto entre quadros vizinhos: ${maiorSalto}`);
+});
+
+test("the elytra glide wins over the flight posture", () => {
+  const planando = pose({ postura: "voando", planando: true, pitch: 0 });
+  assert.ok(Math.abs(planando.raiz.rotacao.x + Math.PI / 2) < 1e-9);
+  assert.ok(Math.abs(planando.quadril.y) < 1e-12, "a elitra não flutua sobre o chão");
+});
+
+test("suavizarPose blends towards the target, keeps telemetry and converges", async () => {
+  const { suavizarPose, POSE_BLEND_DAMP } = await import("../dist/animation/vanilla.js");
+  const emPe = pose({});
+  const deitado = pose({ postura: "deitado" });
+  const primeiro = suavizarPose(emPe, deitado, POSE_BLEND_DAMP, 1 / 60);
+  assert.equal(primeiro.postura, "deitado", "a telemetria vem do alvo");
+  assert.ok(primeiro.raiz.rotacao.z < 0 && primeiro.raiz.rotacao.z > -Math.PI / 2);
+  let atual = primeiro;
+  for (let i = 0; i < 120; i += 1) atual = suavizarPose(atual, deitado, POSE_BLEND_DAMP, 1 / 60);
+  assert.ok(Math.abs(atual.raiz.rotacao.z + Math.PI / 2) < 0.01, "converge");
+  assert.ok(Math.abs(atual.ossos.leftLeg.x - deitado.ossos.leftLeg.x) < 0.01);
+});
+
 test("the Three adapter applies the pose root without stealing the host yaw", async () => {
   class Vec {
     constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
@@ -275,10 +325,17 @@ test("the Three adapter applies the pose root without stealing the host yaw", as
 
   root.rotation.y = 1.2; // yaw é do host
   character.setProceduralMotion({ ...REPOUSO, postura: "deitado" });
-  assert.equal(root.rotation.x, 0);
-  assert.equal(root.rotation.z, -Math.PI / 2);
+  /*
+   * A troca de postura é SUAVIZADA: o primeiro passo não pode pular direto
+   * para a pose deitada (era um corte seco no meio do quadro). Ele anda uma
+   * fração e converge em ~0,3s de quadros.
+   */
+  assert.ok(root.rotation.z > -Math.PI / 2 && root.rotation.z < 0, "o 1º passo não salta");
+  for (let i = 0; i < 90; i += 1) character.update(1 / 60);
+  assert.ok(Math.abs(root.rotation.x) < 0.01, "a raiz deitada não usa X");
+  assert.ok(Math.abs(root.rotation.z + Math.PI / 2) < 0.01, "converge para -90°");
   assert.equal(root.rotation.y, 1.2, "o yaw do host sobrevive");
-  assert.equal(root.position.x, -1);
+  assert.ok(Math.abs(root.position.x + 1) < 0.01);
 
   character.setProceduralMotion(null);
   assert.equal(root.rotation.z, 0, "voltar ao repouso desfaz a raiz");
