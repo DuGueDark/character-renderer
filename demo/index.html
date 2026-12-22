@@ -546,6 +546,17 @@
           motion[select.dataset.campo] = select.value;
           select.addEventListener("change", () => {
             motion[select.dataset.campo] = select.value;
+            // A fase do vanilla anda com a DISTÂNCIA: sem velocidade a
+            // braçada congela. Dar velocidade ao escolher uma postura deixa
+            // o ciclo visível.
+            if (
+              select.dataset.campo === "postura" &&
+              select.value !== "em-pe" &&
+              !motion.velocidade
+            ) {
+              motion.velocidade = 2.5;
+              document.querySelector('[data-campo="velocidade"]').value = "2.5";
+            }
             aplicarMovimento();
           });
         }

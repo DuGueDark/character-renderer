@@ -409,6 +409,7 @@ interface PoseDoPersonagem {
   ossos: OssosDoPersonagem; // body, head, leftArm, rightArm, leftLeg, rightLeg
   quadril: { x: number; y: number; z: number };
   raiz: { rotacao: Angulo; deslocamento: { x: number; y: number; z: number } };
+  deslocamentos: Partial<Record<keyof OssosDoPersonagem, Angulo>>;
   fase: number;
   velocidade: number;
   amplitude: number;
@@ -423,9 +424,13 @@ interface PoseDoPersonagem {
 }
 ```
 
-`quadril` and `raiz.deslocamento` are in 1/16 block units (pixels), the same
-unit as the model. `curvaDoGolpe` is the attack curve (0 → 1 at the middle → 0)
-used by the `atacar` action.
+`quadril`, `raiz.deslocamento` and `deslocamentos` are in 1/16 block units
+(pixels), the same unit as the model. `curvaDoGolpe` is the vanilla attack
+curve (`sin(Ease.outQuart(t) * π)`).
+
+`amplitudeDoPasso(v)` and `taxaDaFase(v)` follow the vanilla walk state:
+`min(v * 4, 1)` and that times 20 rad/s, so the gait cadence is driven by
+distance, not by a fixed timer.
 
 Constants: `SPRINT_SPEED` (4.3176 blocks/s), `BREATH_AMPLITUDE`,
 `ROTATION_DAMP`, `BLEND_DAMP`.

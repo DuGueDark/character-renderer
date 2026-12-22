@@ -3,14 +3,45 @@
  *
  * This module has no browser, React, bot, or Three.js dependency. Angles are
  * radians; input state is supplied by the host (a fixture, replay, or app).
+ *
+ * ⭐ A FONTE DAS FÓRMULAS DO VANILLA: o jar do cliente 26.3
+ * (`packages/dzbot-viewer/versions/26.3/26.3-client.jar`, com os nomes
+ * oficiais da Mojang) foi lido por bytecode:
+ *   - `net.minecraft.client.model.HumanoidModel.setupAnim` (passo, montaria,
+ *     agachar, golpe, balanço dos braços, natação);
+ *   - `net.minecraft.client.model.HumanoidModel.setupSwimAnimation`;
+ *   - `net.minecraft.client.model.HumanoidModel.setupAttackAnimation`;
+ *   - `net.minecraft.client.renderer.entity.player.AvatarRenderer.setupRotations`
+ *     (elytra e natação giram o MODELO inteiro, não os ossos).
+ * Os números do vanilla estão anotados em cada trecho que os usa.
+ *
+ * ⚠️ O NOSSO RIG NÃO É O DO VANILLA: temos 6 ossos e o GLB tem o `Body` como
+ * pai de `Head`/`Right_Arm`/`Left_Arm`, enquanto no vanilla essas partes são
+ * IRMÃS. Por isso a conta é feita em convenção de MUNDO (como o vanilla
+ * escreve) e convertida para LOCAL no fim (`localizar`).
  */
 
 /* ─────────────────────────────────────────────────────────────────────────────
- * CONSTANTES (as do viewer, que são as do vanilla)
+ * CONSTANTES DO VANILLA (lidas do jar 26.3)
  * ───────────────────────────────────────────────────────────────────────────── */
 
-/** Teto do balanço de membro: um teleporte não pode girar os braços. */
-const MAX_SWING = 0.9;
+/** `limbSwing * 0.6662F` do `HumanoidModel`. */
+const SWING_FREQUENCY = 0.6662;
+/** Braços: `cos(...) * 2.0F * amount * 0.5F`. */
+const ARM_SWING = 2.0 * 0.5;
+/** Pernas: `cos(...) * 1.4F * amount`. */
+const LEG_SWING = 1.4;
+/** Torção lateral fixa das pernas (`yRot`/`zRot` = ±0.005). */
+const LEG_TWIST = 0.005;
+/** Natação: as pernas batem em `cos(limbSwing * 0.33333334)` com 0.3. */
+const SWIM_LEG_FREQUENCY = 0.33333334;
+const SWIM_LEG_AMPLITUDE = 0.3;
+/** Natação: o ciclo das braçadas mede 26. */
+const SWIM_CYCLE = 26;
+/** Agachar: `body.xRot = 0.5`, `arm.xRot += 0.4`. */
+const CROUCH_BODY = 0.5;
+const CROUCH_ARM = 0.4;
+
 /**
  * A velocidade de corrida do jogador (blocos/s).
  *
@@ -21,45 +52,27 @@ const MAX_SWING = 0.9;
  */
 export const SPRINT_SPEED = 4.3176;
 /** Abaixo disso, o jogador está parado. */
-const IDLE_SPEED = 0.05;
 const MAX_SPEED = 12;
 /** O vanilla trava o pitch da cabeça em ±80°. */
 const PITCH_LIMIT = (80 * Math.PI) / 180;
 /** E o yaw da cabeça em ±80° também. */
 const HEAD_YAW_LIMIT = (80 * Math.PI) / 180;
-/**
- * O CORPO SEGUE A CABEÇA — e os três números do vanilla estão escritos no
- * `playerAnimation.js` do viewer, com o porquê de cada um:
- *
- *   - 30° é o GATILHO: dentro dele o corpo não se mexe (é por isso que um
- *     personagem andando de lado continua virado para onde ia);
- *   - 75° é o TETO: passando dele o corpo é arrastado, senão a cabeça vira as
- *     costas — o Minecraft nunca faz isso;
- *   - o corpo tem limite de 80°, igual ao da cabeça: nenhum dos dois pode
- *     cortar a faixa de que o outro precisa.
- */
 const BODY_FOLLOW_TRIGGER = (30 * Math.PI) / 180;
 const HEAD_FROM_BODY_LIMIT = (75 * Math.PI) / 180;
 const BODY_YAW_LIMIT = (80 * Math.PI) / 180;
-/** Com que velocidade o corpo alcança a cabeça depois do gatilho. */
 const BODY_FOLLOW_DAMP = 7;
-/** Cadência do passo: mínima (parado) e máxima (correndo). */
-const PHASE_RATE_MIN = 1.1;
-const PHASE_RATE_MAX = 4.4;
+/** Cadência do passo: a do vanilla (ver `taxaDaFase`). */
+const TICKS_PER_SECOND = 20;
 /** A respiração parada: quase imperceptível, como no jogo. */
 const BREATH_RATE = 1.1;
 /**
  * A amplitude da respiração (rad).
  *
- * ⭐ EXPORTADA pelo mesmo motivo do `SPRINT_SPEED`: o rig da prévia do
- * inventário usa este número, e uma cópia seria dois donos dele.
+ * ⭐ EXPORTADA pelo mesmo motivo do `SPRINT_SPEED`.
  */
 export const BREATH_AMPLITUDE = 0.012;
 /** Os braços não ficam colados ao tronco. */
 const ARM_SPLAY = 0.06;
-/** Deslocamento do quadril ao agachar (0.3 bloco, como o vanilla). */
-const SNEAK_DROP = 4.8;
-const SNEAK_LEAN = 0.32;
 /** O sobe-e-desce do quadril a cada passo. */
 const WALK_BOB = 0.45;
 /** Com que velocidade o ângulo da cabeça/pitch acompanha o dado. */
@@ -72,8 +85,7 @@ export const BLEND_DAMP = 8;
  *
  * `body`, `head`, `leftArm`… são os nomes do MODELO (e do `playerAnimation.js`
  * do viewer). Usar o nome do modelo é o que permite aplicar a MESMA pose no
- * boneco 2D e no boneco 3D sem uma tabela de tradução — e sem o risco de a
- * tradução ficar dessincronizada.
+ * boneco 2D e no boneco 3D sem uma tabela de tradução.
  */
 const NOME_DOS_OSSOS = [
   "body",
@@ -98,10 +110,6 @@ export type OssosDoPersonagem = Record<NomeDoOsso, Angulo>;
  * POSTURAS E AÇÕES
  * ───────────────────────────────────────────────────────────────────────────── */
 
-/**
- * A postura do corpo inteiro. Ela é escolhida, não misturada com o passo: um
- * personagem sentado não "anda um pouco".
- */
 export const POSTURAS = [
   "em-pe",
   "nadando",
@@ -113,7 +121,6 @@ export const POSTURAS = [
 
 export type PosturaDoPersonagem = (typeof POSTURAS)[number];
 
-/** O que os braços (e às vezes o tronco) estão fazendo. */
 export const ACOES = [
   "nenhuma",
   "atacar",
@@ -126,19 +133,27 @@ export const ACOES = [
 
 export type AcaoDoPersonagem = (typeof ACOES)[number];
 
+/** `Ease.outQuart` do vanilla: `1 - (1 - f)^4`. */
+function outQuart(valor: number): number {
+  const inverso = 1 - limitar(finito(valor, 0), 0, 1);
+  return 1 - inverso * inverso * inverso * inverso;
+}
+
 /**
- * A curva do golpe: rápida na descida, lenta na volta.
+ * A curva do golpe do vanilla (`setupAttackAnimation` com `swingAnimation`).
  *
- * `acaoT` é o progresso (0..1) da ação. Sem ele, o golpe é periódico no tempo.
- * A curva é quadrática de propósito: o pico fica em `sin²`, ou seja, o braço
- * chega rápido e sai devagar, como o `attackTime` do vanilla.
+ * O vanilla usa `sin(Ease.outQuart(swing) * π)` no braço; esta função é a
+ * mesma curva, normalizada em 0..1.
  */
 export function curvaDoGolpe(acaoT: number): number {
   const t = limitar(finito(acaoT, 0), 0, 1);
-  const pico = Math.sin(t * Math.PI);
-  const curva = pico * pico;
-  // sin(π)² não é exatamente 0 em ponto flutuante; o repouso é exato.
+  const curva = Math.sin(outQuart(t) * Math.PI);
   return t >= 1 ? 0 : curva;
+}
+
+/** `quadraticArmUpdate` do vanilla: `-65 * f + f * f`. */
+function quadraticArmUpdate(valor: number): number {
+  return -65 * valor + valor * valor;
 }
 
 function normalizarPostura(valor: PosturaDoPersonagem | undefined): PosturaDoPersonagem {
@@ -154,55 +169,6 @@ function normalizarAcao(valor: AcaoDoPersonagem | undefined): AcaoDoPersonagem {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
- * A POSE
- * ───────────────────────────────────────────────────────────────────────────── */
-
-/** Pose de QUEDA: braços abertos, uma perna puxada para trás. */
-const POSE_DA_QUEDA: Record<NomeDoOsso, Angulo> = {
-  body: { x: -0.12, y: 0, z: 0 },
-  head: { x: 0, y: 0, z: 0 },
-  leftArm: { x: 0.2, y: 0, z: 1.15 },
-  rightArm: { x: 0.2, y: 0, z: -1.15 },
-  leftLeg: { x: -0.2, y: 0, z: 0.12 },
-  rightLeg: { x: 0.3, y: 0, z: -0.12 },
-};
-
-/**
- * VOO CRIATIVO (sem queda): braços colados ao corpo, pernas paralelas e
- * esticadas, corpo levemente inclinado para a frente.
- */
-const POSE_DO_VOO: Record<NomeDoOsso, Angulo> = {
-  body: { x: 0.08, y: 0, z: 0 },
-  head: { x: 0, y: 0, z: 0 },
-  leftArm: { x: 0.12, y: 0, z: 0.08 },
-  rightArm: { x: 0.12, y: 0, z: -0.08 },
-  leftLeg: { x: 0.06, y: 0, z: 0 },
-  rightLeg: { x: 0.06, y: 0, z: 0 },
-};
-
-/**
- * ⭐ PLANANDO — e a pose foi LIDA DEPOIS DE OLHADA.
- *
- * O vanilla deita o corpo (x = −1.15, o corpo horizontal, porque quem plana
- * está caindo de bruços). Mas o painel olha o boneco DE FRENTE: com o corpo
- * horizontal, o print mostra um monte de braços e cabeça — e o boneco some
- * atrás da própria pose (medido).
- *
- * ⇒ A pose do painel é a do vanilla LIDA DE FRENTE: o corpo em pé (com um
- * leve inclinação para a frente), os braços PARA TRÁS e abertos (a
- * envergação), as pernas juntas. É o que o LabyMod mostra no preview, e é o
- * que dá para ler num cartão.
- */
-const POSE_DO_PLANO: Record<NomeDoOsso, Angulo> = {
-  body: { x: 0.16, y: 0, z: 0 },
-  head: { x: -0.12, y: 0, z: 0 },
-  leftArm: { x: -0.6, y: 0, z: 0.3 },
-  rightArm: { x: -0.6, y: 0, z: -0.3 },
-  leftLeg: { x: 0.18, y: 0, z: 0.04 },
-  rightLeg: { x: 0.18, y: 0, z: -0.04 },
-};
-
-/* ─────────────────────────────────────────────────────────────────────────────
  * FERRAMENTAS NUMÉRICAS
  * ───────────────────────────────────────────────────────────────────────────── */
 
@@ -216,12 +182,21 @@ function limitar(valor: number, minimo: number, maximo: number): number {
   return valor;
 }
 
+function lerp(a: number, b: number, f: number): number {
+  return a + (b - a) * f;
+}
+
 /** A rotação mais curta de `de` até `para`, em (-π, π]. */
 export function menorDelta(de: number, para: number): number {
   const delta = (finito(para, 0) - finito(de, 0)) % (Math.PI * 2);
   if (delta > Math.PI) return delta - Math.PI * 2;
   if (delta < -Math.PI) return delta + Math.PI * 2;
   return delta;
+}
+
+/** `Mth.rotLerpRad` do vanilla: interpola pelo caminho curto do círculo. */
+function rotLerpRad(quanto: number, de: number, para: number): number {
+  return de + quanto * menorDelta(de, para);
 }
 
 /**
@@ -268,36 +243,28 @@ export function corpoSegueAHead(
   return suavizarAngulo(atual, cabeca, BODY_FOLLOW_DAMP, dt);
 }
 
-/** A cadência do passo: cresce com a velocidade e tem teto. */
+/**
+ * A cadência da fase, em rad/s, pela regra do vanilla.
+ *
+ * `LivingEntity.updateWalkAnimation`: `speed = min(velocidade * 4, 1)` e
+ * `walkAnimation.position += speed` a cada tique (20/s). O `limbSwing` do
+ * modelo avança `speed * 20` por segundo; com o `0.6662` do cosseno, a
+ * frequência angular do passo sai daí.
+ */
 export function taxaDaFase(velocidade: number): number {
-  return limitar(
-    PHASE_RATE_MIN + finito(velocidade, 0) * 0.75,
-    PHASE_RATE_MIN,
-    PHASE_RATE_MAX,
-  );
+  return amplitudeDoPasso(velocidade) * TICKS_PER_SECOND;
 }
 
 /**
- * A amplitude do balanço: 0 parado, 1 correndo.
+ * A amplitude do balanço: 0 parado, 1 andando (o `limbSwingAmount`).
  *
- * É uma RAIZ, e não uma reta: os primeiros blocos percorridos já mexem bem
- * mais do que os últimos — é assim que o vanilla responde à aceleração.
+ * ⭐ É a do vanilla: `min(velocidade * 4, 1)` — satura em 0,25 bloco/s, então
+ * até um passo lento tem o balanço inteiro. A versão anterior usava uma raiz
+ * proporcional ao sprint, o que deixava a caminhada lenta demais.
  */
 export function amplitudeDoPasso(velocidade: number): number {
-  if (!Number.isFinite(velocidade) || velocidade <= IDLE_SPEED) return 0;
-  return Math.sqrt(Math.min(1, velocidade / SPRINT_SPEED));
-}
-
-function misturar(de: number, para: number, quanto: number): number {
-  return de + (para - de) * quanto;
-}
-
-function misturarAngulo(angulo: Angulo, eixo: "x" | "y" | "z", valor: number, quanto: number): void {
-  angulo[eixo] = misturar(angulo[eixo], valor, quanto);
-}
-
-function anguloZero(): Angulo {
-  return { x: 0, y: 0, z: 0 };
+  if (!Number.isFinite(velocidade)) return 0;
+  return limitar(velocidade * 4, 0, 1);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -346,8 +313,16 @@ export interface PoseDoPersonagem {
   ossos: OssosDoPersonagem;
   /** Deslocamento vertical do quadril (o "waist" do viewer). */
   quadril: { x: number; y: number; z: number };
-  /** Transformação do modelo inteiro (deitado, morto…). */
+  /** Transformação do modelo inteiro (deitado, morto, voando…). */
   raiz: RaizDaPose;
+  /**
+   * Deslocamento de cada osso em relação à pose de repouso, em 1/16 de bloco.
+   *
+   * É o que reproduz os ajustes de POSIÇÃO do vanilla que não são rotação
+   * (agachar, golpe, montaria). Significados em Y para cima e Z para a
+   * frente do modelo, como o resto do GLB.
+   */
+  deslocamentos: Partial<Record<NomeDoOsso, Angulo>>;
   fase: number;
   velocidade: number;
   amplitude: number;
@@ -363,15 +338,18 @@ export interface PoseDoPersonagem {
   yawDaCabeca: number;
 }
 
+const anguloZero = (): Angulo => ({ x: 0, y: 0, z: 0 });
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * A POSE
+ * ───────────────────────────────────────────────────────────────────────────── */
+
 /**
  * A pose do player, em radianos.
  *
- * ⚠️ O QUE É DO VANILLA E O QUE É ADAPTAÇÃO:
- *   - os ÂNGULOS dos membros e da cabeça são as fórmulas do `ModelPlayer`;
- *   - a REGRA do corpo seguir a cabeça (30°/75°) é a do cliente vanilla;
- *   - o ACUMULADOR de fase é proporcional à velocidade real medida aqui
- *     (o cliente vanilla acumula a distância percorrida; aqui a velocidade
- *     vem da posição real do bot).
+ * A ordem segue o `HumanoidModel.setupAnim` do vanilla: passo, montaria,
+ * poses de braço, golpe, agachar, balanço, natação. O que é ADAPTAÇÃO nossa
+ * (e não do vanilla) está marcado com ⚠️.
  */
 export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonagem {
   const t = finito(entrada.t, 0);
@@ -380,76 +358,287 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
   const yawReferencia = finito(entrada.yawReferencia, 0);
   const headYaw = finito(entrada.headYaw, yawReferencia);
   const bodyYaw = finito(entrada.bodyYaw, headYaw);
-  const noArBruto = entrada.noAr === true ? 1 : 0;
-  const agachado = entrada.agachado === true ? 1 : 0;
-  const planando = entrada.planando === true ? 1 : 0;
-  const voandoCriativo = entrada.voandoCriativo === true ? 1 : 0;
+  const noAr = entrada.noAr === true;
+  const agachado = entrada.agachado === true;
+  const planando = entrada.planando === true;
+  const voandoCriativo = entrada.voandoCriativo === true;
   const postura = normalizarPostura(entrada.postura);
   const acao = normalizarAcao(entrada.acao);
 
   const fase =
     entrada.fase === undefined ? t * taxaDaFase(velocidade) : finito(entrada.fase, 0);
-
-  const amplitude = amplitudeDoPasso(velocidade);
-  const balanco = Math.sin(fase) * amplitude * MAX_SWING;
-  const balancoDoBraco = -balanco * 0.85;
+  const passo = amplitudeDoPasso(velocidade);
   const respiracao = Math.sin(t * BREATH_RATE * Math.PI * 2) * BREATH_AMPLITUDE;
 
-  const ossos: OssosDoPersonagem = {
-    leftArm: { x: balancoDoBraco, y: 0, z: ARM_SPLAY },
-    rightArm: { x: -balancoDoBraco, y: 0, z: -ARM_SPLAY },
-    leftLeg: { x: balanco, y: 0, z: 0 },
-    rightLeg: { x: -balanco, y: 0, z: 0 },
+  /* ── 1. passo (vanilla) ─────────────────────────────────────────────── */
+  const swing = Math.cos(fase * SWING_FREQUENCY);
+  // Convenção de MUNDO: cada osso com o ângulo absoluto que o vanilla escreve.
+  const mundo: OssosDoPersonagem = {
+    // rightArm = cos(f + π) * 2 * 0.5; leftArm = cos(f) * 2 * 0.5
+    leftArm: { x: swing * ARM_SWING * passo, y: 0, z: ARM_SPLAY },
+    rightArm: { x: -swing * ARM_SWING * passo, y: 0, z: -ARM_SPLAY },
+    // rightLeg = cos(f) * 1.4; leftLeg = cos(f + π) * 1.4
+    leftLeg: { x: -swing * LEG_SWING * passo, y: -LEG_TWIST, z: -LEG_TWIST },
+    rightLeg: { x: swing * LEG_SWING * passo, y: LEG_TWIST, z: LEG_TWIST },
     body: { x: respiracao, y: 0, z: 0 },
     head: { x: -pitch, y: 0, z: 0 },
   };
+  const quadril = {
+    x: 0,
+    y: -Math.abs(Math.sin(fase)) * WALK_BOB * passo,
+    z: 0,
+  };
+  const raiz: RaizDaPose = { rotacao: anguloZero(), deslocamento: { x: 0, y: 0, z: 0 } };
+  const deslocamentos: Partial<Record<NomeDoOsso, Angulo>> = {};
 
-  /*
-   * A POSE DE AR É ESCOLHIDA, NÃO MISTURADA.
-   *
-   * A primeira versão aplicava a pose de QUEDA e depois a de VOO por cima, e
-   * o corpo saía torto — a média de duas poses opostas não é pose nenhuma.
-   * A prioridade é da mais específica para a menos: PLANO > VOO > QUEDA.
-   */
-  const hover = voandoCriativo * (1 - planando);
-  if (noArBruto > 0) {
-    const poseDeAr = planando > 0 ? POSE_DO_PLANO : hover > 0 ? POSE_DO_VOO : POSE_DA_QUEDA;
+  /* ── 2. montaria (vanilla: isPassenger) ─────────────────────────────── */
+  if (postura === "montado") {
+    mundo.rightArm.x += -0.62831855; // -π/5
+    mundo.leftArm.x += -0.62831855;
+    mundo.rightLeg.x = -1.4137167; // -9π/20
+    mundo.rightLeg.y = 0.31415927; // π/10
+    mundo.rightLeg.z = 0.07853982; // π/40
+    mundo.leftLeg.x = -1.4137167;
+    mundo.leftLeg.y = -0.31415927;
+    mundo.leftLeg.z = -0.07853982;
+  } else if (postura === "sentado") {
+    // ⚠️ Adaptação: o vanilla não tem pose de "sentado" para o jogador.
+    mundo.body.x = 0.04 + respiracao;
+    mundo.head.x = -pitch * 0.6;
+    mundo.leftArm.x = 0.5;
+    mundo.leftArm.z = 0.2;
+    mundo.rightArm.x = 0.5;
+    mundo.rightArm.z = -0.2;
+    mundo.leftLeg.x = 1.15;
+    mundo.leftLeg.z = 0.32;
+    mundo.rightLeg.x = 1.15;
+    mundo.rightLeg.z = -0.32;
+    quadril.y = -5;
+  } else if (postura === "escalando") {
+    // ⚠️ Adaptação: pose de leitura (braços alternando acima da cabeça).
+    const subida = Math.sin(fase * 1.4);
+    mundo.body.x = 0.1 + respiracao;
+    mundo.head.x = -0.15 - pitch * 0.4;
+    mundo.leftArm.x = 2.45 + subida * 0.4;
+    mundo.rightArm.x = 2.45 - subida * 0.4;
+    mundo.leftLeg.x = 0.55 - subida * 0.3;
+    mundo.rightLeg.x = 0.55 + subida * 0.3;
+  } else if (postura === "deitado") {
+    /*
+     * ⚠️ Adaptação inspirada no dormir do vanilla (`LivingEntityRenderer`:
+     * XP 270° + ZP do lado da cama + YP da cama). Como o nosso host manda o
+     * yaw, só o giro de lado é aplicado na raiz.
+     */
+    raiz.rotacao.z = -Math.PI / 2;
+    raiz.deslocamento.x = -16;
+    raiz.deslocamento.y = 4;
+    mundo.body.x = 0;
+    mundo.head.x = 0.25;
+    mundo.leftArm.z = 0.16;
+    mundo.rightArm.z = -0.16;
+    mundo.leftLeg.x = 0.05;
+    mundo.rightLeg.x = 0.05;
+  }
+
+  /* ── 3. poses de braço (vanilla: poseRightArm/poseLeftArm) ──────────── */
+  if (acao === "usar-item") {
+    // ArmPose.ITEM do vanilla: o braço sobe até a boca.
+    mundo.rightArm.x = mundo.rightArm.x * 0.5 - Math.PI / 10;
+    mundo.rightArm.y = 0;
+  } else if (acao === "defender") {
+    // ArmPose.BLOCK: escudo à frente, braço cruzado.
+    mundo.rightArm.x = mundo.rightArm.x * 0.5 - 0.9424779;
+    mundo.rightArm.y = -0.5235988;
+    mundo.leftArm.x = mundo.leftArm.x * 0.5 - 0.9424779;
+    mundo.leftArm.y = 0.5235988;
+  } else if (acao === "mirar") {
+    // ArmPose.BOW_AND_ARROW: os dois braços à frente na linha do olhar.
+    mundo.rightArm.y = -0.1 + mundo.head.y;
+    mundo.leftArm.y = 0.1 + mundo.head.y + 0.4;
+    mundo.rightArm.x = -Math.PI / 2 + mundo.head.x;
+    mundo.leftArm.x = -Math.PI / 2 + mundo.head.x;
+    mundo.leftArm.z = 0;
+  }
+
+  /* ── 4. golpe (vanilla: setupAttackAnimation) ───────────────────────── */
+  let torcao = 0;
+  if (acao === "atacar") {
+    const golpe = limitar(finito(entrada.acaoT, (t * 1.5) % 1), 0, 1);
+    /*
+     * O vanilla torce o corpo e DESLOCA os braços junto:
+     *   body.yRot = sin(sqrt(swing) * 2π) * 0.2
+     *   rightArm.z = sin(bodyY) * 5 ; rightArm.x = -cos(bodyY) * 5
+     *   leftArm.z  = -sin(bodyY) * 5 ; leftArm.x  = cos(bodyY) * 5
+     * Os deslocamentos são POSIÇÃO (em pixels), não rotação: vão para
+     * `deslocamentos` em vez de `mundo`.
+     */
+    torcao = Math.sin(Math.sqrt(golpe) * Math.PI * 2) * 0.2;
+    deslocamentos.rightArm = {
+      x: -Math.cos(torcao) * 5,
+      y: 0,
+      z: Math.sin(torcao) * 5,
+    };
+    deslocamentos.leftArm = {
+      x: Math.cos(torcao) * 5,
+      y: 0,
+      z: -Math.sin(torcao) * 5,
+    };
+    mundo.rightArm.y += torcao;
+    mundo.leftArm.y += torcao;
+    // Quirk literal do vanilla: o braço esquerdo recebe o twist no xRot.
+    mundo.leftArm.x += torcao;
+
+    const balancoGolpe = curvaDoGolpe(golpe);
+    mundo.rightArm.x -=
+      balancoGolpe * 1.2 + Math.sin(golpe * Math.PI) * -(mundo.head.x - 0.7) * 0.75;
+    mundo.rightArm.y += torcao * 2;
+    mundo.rightArm.z += Math.sin(golpe * Math.PI) * -0.4;
+  } else if (acao === "levar-dano") {
+    // ⚠️ Adaptação: não existe pose de dano no modelo do vanilla.
+    mundo.head.x -= 0.35;
+    mundo.body.x -= 0.12;
+    mundo.leftArm.z = 0.7;
+    mundo.rightArm.z = -0.7;
+  } else if (acao === "morrer") {
+    /*
+     * ⚠️ Adaptação: o vanilla inclina o modelo pelo `deathTime` em poucos
+     * graus (`LivingEntityRenderer`); aqui a queda para o lado é a leitura
+     * do mesmo fato.
+     */
+    raiz.rotacao.z = -Math.PI / 2;
+    raiz.deslocamento.x = -16;
+    raiz.deslocamento.y = 4;
+    mundo.body.x = 0.12;
+    mundo.head.x = 0.3;
+    mundo.leftArm = { x: 0.2, y: 0, z: 0.25 };
+    mundo.rightArm = { x: 0.2, y: 0, z: -0.25 };
+    quadril.y = 0;
+  }
+
+  /* ── 5. agachar (vanilla: isCrouching) ──────────────────────────────── */
+  if (agachado) {
+    /*
+     * O vanilla é IRMÃO de tudo: `body.xRot = 0.5`, `arm.xRot += 0.4` e
+     * posições (head.y +4.2, body.y +3.2, arm.y +3.2, leg.z +4).
+     * Em convenção de mundo escrevemos o mesmo; a hierarquia do nosso GLB é
+     * resolvida no `localizar` e as POSIÇÕES vão para `deslocamentos`.
+     */
+    mundo.body.x = CROUCH_BODY;
+    mundo.leftArm.x += CROUCH_ARM;
+    mundo.rightArm.x += CROUCH_ARM;
+    /*
+     * Posições do vanilla (y para baixo: +4.2 é DESCER 4.2):
+     * head +4.2, body +3.2, arms +3.2, legs z +4.
+     * Como `Head`/`*_Arm` são FILHOS do `Body` no GLB, o deslocamento do pai
+     * já conta: a cabeça local leva só a diferença (1.0) e os braços, nada.
+     */
+    deslocamentos.head = { x: 0, y: -1.0, z: 0 };
+    deslocamentos.body = { x: 0, y: -3.2, z: 0 };
+    deslocamentos.leftLeg = { x: 0, y: 0, z: 4 };
+    deslocamentos.rightLeg = { x: 0, y: 0, z: 4 };
+  }
+
+  /* ── 6. balanço dos braços (vanilla: AnimationUtils.bobModelPart) ───── */
+  mundo.rightArm.z += Math.cos(t * 0.09) * 0.05;
+  mundo.rightArm.x += Math.sin(t * 0.067) * 0.05;
+  mundo.leftArm.z += -Math.cos(t * 0.09) * 0.05;
+  mundo.leftArm.x += -Math.sin(t * 0.067) * 0.05;
+
+  /* ── 7. natação (vanilla: setupSwimAnimation + setupRotations) ─────── */
+  const nadando = postura === "nadando";
+  const nadandoNaAgua = nadando;
+  if (nadando) {
+    /*
+     * O vanilla gira o MODELO inteiro (não os ossos):
+     * `rotateDegrees(XP, lerp(swimAmount, 0, -90 - xRot))`, com
+     * `lerp` do Mth (não rotLerp). xRot é o pitch do protocolo (para baixo
+     * positivo), que é o oposto do nosso pitch interno.
+     */
+    const pitchDoProtocolo = (-pitch * 180) / Math.PI;
+    const alvoGraus = nadandoNaAgua ? -90 - pitchDoProtocolo : -90;
+    raiz.rotacao.x = (alvoGraus * Math.PI) / 180;
+    /*
+     * O vanilla ainda desloca (0, -1, 0.3) no espaço girado. Aqui o corpo é
+     * CENTRADO na câmera de prévia (o pivô da raiz é nos pés, então o corpo
+     * horizontal ficaria 1 bloco atrás): +Z em vez do deslocamento de câmera.
+     */
+    raiz.deslocamento.z += 16;
+
+    const tempoDaBracada = fase % SWIM_CYCLE;
+    const esquerda = 1; // swimAmount
+    const direita = 1;
+    if (tempoDaBracada < 14) {
+      mundo.leftArm.x = rotLerpRad(esquerda, mundo.leftArm.x, 0);
+      mundo.rightArm.x = lerp(direita, mundo.rightArm.x, 0);
+      mundo.leftArm.y = rotLerpRad(esquerda, mundo.leftArm.y, Math.PI);
+      mundo.rightArm.y = lerp(direita, mundo.rightArm.y, Math.PI);
+      mundo.leftArm.z = rotLerpRad(
+        esquerda,
+        mundo.leftArm.z,
+        Math.PI + 1.8707964 * (quadraticArmUpdate(tempoDaBracada) / quadraticArmUpdate(14)),
+      );
+      mundo.rightArm.z = lerp(
+        direita,
+        mundo.rightArm.z,
+        Math.PI - 1.8707964 * (quadraticArmUpdate(tempoDaBracada) / quadraticArmUpdate(14)),
+      );
+    } else if (tempoDaBracada < 22) {
+      const fracao = (tempoDaBracada - 14) / 8;
+      mundo.leftArm.x = rotLerpRad(esquerda, mundo.leftArm.x, (Math.PI / 2) * fracao);
+      mundo.rightArm.x = lerp(direita, mundo.rightArm.x, (Math.PI / 2) * fracao);
+      mundo.leftArm.y = rotLerpRad(esquerda, mundo.leftArm.y, Math.PI);
+      mundo.rightArm.y = lerp(direita, mundo.rightArm.y, Math.PI);
+      mundo.leftArm.z = rotLerpRad(esquerda, mundo.leftArm.z, 5.012389 - 1.8707964 * fracao);
+      mundo.rightArm.z = lerp(direita, mundo.rightArm.z, 1.2707963 + 1.8707964 * fracao);
+    } else if (tempoDaBracada < SWIM_CYCLE) {
+      const fracao = (tempoDaBracada - 22) / 4;
+      mundo.leftArm.x = rotLerpRad(esquerda, mundo.leftArm.x, Math.PI / 2 - (Math.PI / 2) * fracao);
+      mundo.rightArm.x = lerp(direita, mundo.rightArm.x, Math.PI / 2 - (Math.PI / 2) * fracao);
+      mundo.leftArm.y = rotLerpRad(esquerda, mundo.leftArm.y, Math.PI);
+      mundo.rightArm.y = lerp(direita, mundo.rightArm.y, Math.PI);
+      mundo.leftArm.z = rotLerpRad(esquerda, mundo.leftArm.z, Math.PI);
+      mundo.rightArm.z = lerp(direita, mundo.rightArm.z, Math.PI);
+    }
+    mundo.leftLeg.x = lerp(
+      1,
+      mundo.leftLeg.x,
+      SWIM_LEG_AMPLITUDE * Math.cos(fase * SWIM_LEG_FREQUENCY + Math.PI),
+    );
+    mundo.rightLeg.x = lerp(
+      1,
+      mundo.rightLeg.x,
+      SWIM_LEG_AMPLITUDE * Math.cos(fase * SWIM_LEG_FREQUENCY),
+    );
+    mundo.head.x = rotLerpRad(1, mundo.head.x, -Math.PI / 4);
+  }
+
+  /* ── 8. elytra e ar ─────────────────────────────────────────────────── */
+  if (planando) {
+    /*
+     * O vanilla: `head.xRot = -π/4` e o MODELO gira em XP por
+     * `fallFlyingScale * (-90 - xRot)`. Usamos a escala cheia (1) e o mesmo
+     * eixo, com o sinal medido no print.
+     */
+    mundo.head.x = -Math.PI / 4;
+    const pitchDoProtocolo = (-pitch * 180) / Math.PI;
+    raiz.rotacao.x += (-90 - pitchDoProtocolo) * (Math.PI / 180);
+    // Centra o corpo horizontal (pivô nos pés): meia espessura para cima e
+    // 1 bloco para a câmera.
+    raiz.deslocamento.y += 2;
+    raiz.deslocamento.z += 16;
+  } else if (noAr) {
+    // ⚠️ Adaptação: o vanilla não tem pose de queda nem de voo criativo.
+    const poseDeAr = voandoCriativo ? POSE_DO_VOO : POSE_DA_QUEDA;
     for (const nome of NOME_DOS_OSSOS) {
-      const alvo = poseDeAr[nome];
-      misturarAngulo(ossos[nome], "x", alvo.x, noArBruto);
-      misturarAngulo(ossos[nome], "y", alvo.y, noArBruto);
-      misturarAngulo(ossos[nome], "z", alvo.z, noArBruto);
+      mundo[nome] = { ...poseDeAr[nome] };
     }
   }
 
-  const quadril = {
-    x: 0,
-    y: -Math.abs(Math.sin(fase)) * WALK_BOB * amplitude,
-    z: 0,
-  };
-  const raiz: RaizDaPose = {
-    rotacao: anguloZero(),
-    deslocamento: { x: 0, y: 0, z: 0 },
-  };
-
-  aplicarPostura(postura, ossos, quadril, raiz, {
-    fase,
-    pitch,
-    t,
-    respiracao,
-    balanco,
-    noAr: noArBruto,
-    agachado,
-  });
-
-  aplicarAcao(acao, ossos, quadril, raiz, {
-    t,
-    pitch,
-    acaoT: entrada.acaoT,
-    postura,
-  });
-
-  // A cabeça é filha do corpo, então ela carrega só a sobra do yaw.
+  /*
+   * O yaw é a nossa adaptação (o vanilla gira o modelo inteiro pelo renderer,
+   * não pelo osso). Ele é decidido do jeito que sempre foi e entra por ÚLTIMO,
+   * somado à torção do golpe.
+   */
   const yawDoCorpo = limitar(
     menorDelta(yawReferencia, bodyYaw),
     -BODY_YAW_LIMIT,
@@ -460,33 +649,21 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     -HEAD_YAW_LIMIT,
     HEAD_YAW_LIMIT,
   );
-  ossos.body.y = yawDoCorpo;
-  ossos.head.y = yawDaCabeca;
 
-  // Quem plana olha para onde vai: a cabeça sobe em relação ao corpo.
-  if (planando > 0) {
-    ossos.head.x -= 0.45 * planando;
-  }
-
-  if (agachado > 0) {
-    ossos.body.x -= SNEAK_LEAN * agachado;
-    ossos.head.x += 0.12 * agachado;
-    ossos.leftLeg.x += 0.18 * agachado;
-    ossos.rightLeg.x -= 0.18 * agachado;
-    quadril.y -= SNEAK_DROP * agachado;
-  }
+  const ossos = localizar(mundo, yawDoCorpo, yawDaCabeca, torcao);
 
   return {
     ossos,
     quadril,
     raiz,
+    deslocamentos,
     fase,
     velocidade,
-    amplitude,
-    noAr: noArBruto,
-    agachado,
-    planando,
-    voandoCriativo: hover,
+    amplitude: passo,
+    noAr: noAr ? 1 : 0,
+    agachado: agachado ? 1 : 0,
+    planando: planando ? 1 : 0,
+    voandoCriativo: noAr && voandoCriativo && !planando ? 1 : 0,
     postura,
     acao,
     yawDoCorpo,
@@ -494,197 +671,63 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
   };
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────
- * POSTURAS
- * ───────────────────────────────────────────────────────────────────────────── */
-
-interface ContextoDaPose {
-  fase: number;
-  pitch: number;
-  t: number;
-  respiracao: number;
-  balanco: number;
-  noAr: number;
-  agachado: number;
+/**
+ * Converte as rotações ABSOLUTAS (mundo do vanilla) para o nosso rig.
+ *
+ * No GLB, `Body` é o pai de `Head`, `Right_Arm` e `Left_Arm` (as pernas são
+ * filhas do `Orbit`). O vanilla escreve cada parte como irmã, então o que a
+ * cabeça/braço herdam do corpo precisa ser DESCONTADO aqui.
+ */
+function localizar(
+  mundo: OssosDoPersonagem,
+  yawDoCorpo: number,
+  yawDaCabeca: number,
+  torcao: number,
+): OssosDoPersonagem {
+  const corpo = mundo.body;
+  return {
+    body: { x: corpo.x, y: yawDoCorpo + torcao, z: corpo.z },
+    // A cabeça no vanilla é irmã do corpo: o delta do corpo é descontado.
+    // O twist do golpe também (o vanilla não gira a cabeça no golpe).
+    head: {
+      x: mundo.head.x - corpo.x,
+      y: yawDaCabeca - torcao,
+      z: mundo.head.z - corpo.z,
+    },
+    leftArm: {
+      x: mundo.leftArm.x - corpo.x,
+      y: mundo.leftArm.y - corpo.y - torcao,
+      z: mundo.leftArm.z,
+    },
+    rightArm: {
+      x: mundo.rightArm.x - corpo.x,
+      y: mundo.rightArm.y - corpo.y - torcao,
+      z: mundo.rightArm.z,
+    },
+    // Pernas são irmãs do corpo no GLB.
+    leftLeg: mundo.leftLeg,
+    rightLeg: mundo.rightLeg,
+  };
 }
 
-function aplicarPostura(
-  postura: PosturaDoPersonagem,
-  ossos: OssosDoPersonagem,
-  quadril: PoseDoPersonagem["quadril"],
-  raiz: RaizDaPose,
-  ctx: ContextoDaPose,
-): void {
-  switch (postura) {
-    case "nadando": {
-      /*
-       * O corpo de bruços lido de frente (mesma decisão da pose de elytra):
-       * o tronco inclina, a cabeça compensa para olhar à frente e os braços
-       * fazem o crawl em oposição. A fase dá a braçada.
-       */
-      const bracada = Math.sin(ctx.fase * 1.7);
-      ossos.body.x = -0.8 + ctx.respiracao;
-      ossos.head.x = 0.5 - ctx.pitch * 0.35;
-      ossos.leftArm = { x: 2.15 + bracada * 0.65, y: 0, z: 0.28 };
-      ossos.rightArm = { x: 2.15 - bracada * 0.65, y: 0, z: -0.28 };
-      ossos.leftLeg = { x: 0.22 + bracada * 0.18, y: 0, z: 0.06 };
-      ossos.rightLeg = { x: 0.22 - bracada * 0.18, y: 0, z: -0.06 };
-      quadril.y = -2;
-      return;
-    }
-    case "escalando": {
-      // Braços para cima, alternando; pernas dobradas acompanham.
-      const subida = Math.sin(ctx.fase * 1.4);
-      ossos.body.x = 0.1 + ctx.respiracao;
-      ossos.head.x = -0.15 - ctx.pitch * 0.4;
-      ossos.leftArm = { x: 2.45 + subida * 0.4, y: 0, z: 0.12 };
-      ossos.rightArm = { x: 2.45 - subida * 0.4, y: 0, z: -0.12 };
-      ossos.leftLeg = { x: 0.55 - subida * 0.3, y: 0, z: 0.04 };
-      ossos.rightLeg = { x: 0.55 + subida * 0.3, y: 0, z: -0.04 };
-      quadril.y = 0;
-      return;
-    }
-    case "sentado": {
-      /*
-       * Coxas para a frente E abertas: vistas de frente, coxas 100%
-       * horizontais somem no encurtamento (medido no print de contato) — o
-       * afastamento lateral é o que faz a pose ler como "sentado".
-       */
-      ossos.body.x = 0.04 + ctx.respiracao;
-      ossos.head.x = -ctx.pitch * 0.6;
-      ossos.leftArm = { x: 0.5, y: 0, z: 0.2 };
-      ossos.rightArm = { x: 0.5, y: 0, z: -0.2 };
-      ossos.leftLeg = { x: 1.15, y: 0, z: 0.32 };
-      ossos.rightLeg = { x: 1.15, y: 0, z: -0.32 };
-      quadril.y = -5;
-      return;
-    }
-    case "montado": {
-      // Pernas abertas em volta da montaria, rédeas na frente.
-      ossos.body.x = 0.06 + ctx.respiracao;
-      ossos.head.x = -ctx.pitch * 0.6;
-      ossos.leftArm = { x: 0.85, y: 0, z: 0.1 };
-      ossos.rightArm = { x: 0.85, y: 0, z: -0.1 };
-      ossos.leftLeg = { x: 0.9, y: 0, z: 0.55 };
-      ossos.rightLeg = { x: 0.9, y: 0, z: -0.55 };
-      quadril.y = -3;
-      return;
-    }
-    case "deitado": {
-      /*
-       * Deitado de costas: o MODELO INTEIRO gira pela raiz (os ossos são
-       * irmãos, girar o `body` não levaria a cabeça junto). O pivô da raiz é
-       * nos pés, então o deslocamento põe o corpo na horizontal e acima do
-       * chão.
-       *
-       * ⭐ O eixo é o Z, não o X: girando em X o corpo fica apontando para
-       * DENTRO da tela e o print mostra um emaranhado encurtado (medido). Em
-       * Z ele deita atravessado, que é o que se lê de frente.
-       */
-      raiz.rotacao.z = -Math.PI / 2;
-      raiz.deslocamento.x = -16;
-      raiz.deslocamento.y = 4;
-      ossos.body.x = 0;
-      ossos.head.x = 0.25;
-      ossos.leftArm = { x: 0, y: 0, z: 0.16 };
-      ossos.rightArm = { x: 0, y: 0, z: -0.16 };
-      ossos.leftLeg = { x: 0.05, y: 0, z: 0.05 };
-      ossos.rightLeg = { x: 0.05, y: 0, z: -0.05 };
-      quadril.y = 0;
-      return;
-    }
-    case "em-pe":
-    default:
-      return;
-  }
-}
+/* ⚠️ Pose de QUEDA e de VOO CRIATIVO: o vanilla não tem nenhuma das duas para
+ * o jogador (a elytra gira o modelo; o voo criativo é a pose normal). Estas
+ * tabelas são ADAPTAÇÃO do projeto para a prévia, com o `z` no sinal que
+ * ABRE os membros (medido). */
+const POSE_DA_QUEDA: Record<NomeDoOsso, Angulo> = {
+  body: { x: -0.12, y: 0, z: 0 },
+  head: { x: 0, y: 0, z: 0 },
+  leftArm: { x: 0.2, y: 0, z: -1.15 },
+  rightArm: { x: 0.2, y: 0, z: 1.15 },
+  leftLeg: { x: -0.2, y: 0, z: -0.12 },
+  rightLeg: { x: 0.3, y: 0, z: 0.12 },
+};
 
-/* ─────────────────────────────────────────────────────────────────────────────
- * AÇÕES
- * ───────────────────────────────────────────────────────────────────────────── */
-
-interface ContextoDaAcao {
-  t: number;
-  pitch: number;
-  acaoT?: number;
-  postura: PosturaDoPersonagem;
-}
-
-function aplicarAcao(
-  acao: AcaoDoPersonagem,
-  ossos: OssosDoPersonagem,
-  quadril: PoseDoPersonagem["quadril"],
-  raiz: RaizDaPose,
-  ctx: ContextoDaAcao,
-): void {
-  if (acao === "nenhuma") return;
-  // A ação não rouba a postura deitada (dormindo), mas anda sobre as outras.
-  const progresso = limitar(
-    finito(ctx.acaoT, (ctx.t * 1.5) % 1),
-    0,
-    1,
-  );
-
-  switch (acao) {
-    case "atacar": {
-      // Braço direito desce em arco; o tronco acompanha de leve.
-      // O pico é ~1,65 rad (braço na horizontal, à frente): 2,25 passava do
-      // ombro e o print lia como continência (medido na folha de poses).
-      const golpe = curvaDoGolpe(progresso);
-      ossos.rightArm.x = 0.15 + golpe * 1.5;
-      ossos.rightArm.z = -0.08 - golpe * 0.2;
-      ossos.leftArm.x -= golpe * 0.25;
-      ossos.body.x += golpe * 0.08;
-      ossos.head.x -= golpe * 0.08;
-      return;
-    }
-    case "usar-item": {
-      // A mão sobe até a boca.
-      ossos.rightArm.x = 1.75;
-      ossos.rightArm.z = -0.45;
-      ossos.head.x += 0.1;
-      return;
-    }
-    case "defender": {
-      // Os dois braços à frente, como quem segura o escudo.
-      ossos.leftArm.x = 1.1;
-      ossos.leftArm.z = 0.55;
-      ossos.rightArm.x = 1.1;
-      ossos.rightArm.z = -0.55;
-      ossos.body.x += 0.06;
-      return;
-    }
-    case "mirar": {
-      // Braço direito estendido (arco/espada), esquerdo apoiando.
-      ossos.rightArm.x = 1.6;
-      ossos.rightArm.z = -0.05;
-      ossos.leftArm.x = 1.35;
-      ossos.leftArm.z = 0.2;
-      return;
-    }
-    case "levar-dano": {
-      // Cabeça para trás, braços abrindo, tronco recuando.
-      ossos.head.x -= 0.35;
-      ossos.body.x -= 0.12;
-      ossos.leftArm.x -= 0.15;
-      ossos.rightArm.x -= 0.15;
-      ossos.leftArm.z = 0.7;
-      ossos.rightArm.z = -0.7;
-      return;
-    }
-    case "morrer": {
-      // Cai para o lado: a raiz gira e o corpo fica mole.
-      raiz.rotacao.z = -Math.PI / 2;
-      raiz.deslocamento.x = -16;
-      raiz.deslocamento.y = 4;
-      ossos.body.x = 0.12;
-      ossos.head.x = 0.3;
-      ossos.leftArm = { x: 0.2, y: 0, z: 0.25 };
-      ossos.rightArm = { x: 0.2, y: 0, z: -0.25 };
-      ossos.leftLeg = { x: 0.08, y: 0, z: 0.08 };
-      ossos.rightLeg = { x: 0.08, y: 0, z: -0.08 };
-      quadril.y = 0;
-      return;
-    }
-  }
-}
+const POSE_DO_VOO: Record<NomeDoOsso, Angulo> = {
+  body: { x: -0.05, y: 0, z: 0.03 },
+  head: { x: -0.05, y: 0, z: 0 },
+  leftArm: { x: 0.16, y: 0, z: -0.48 },
+  rightArm: { x: 0.06, y: 0, z: 0.52 },
+  leftLeg: { x: 0.26, y: 0, z: -0.28 },
+  rightLeg: { x: -0.14, y: 0, z: 0.4 },
+};

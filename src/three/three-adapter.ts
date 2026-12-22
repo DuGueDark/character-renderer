@@ -153,6 +153,7 @@ export interface ThreeSceneContext {
   activeClip: CharacterClip | null;
   bones: Map<string, Object3DPort>;
   bindQuaternions: Map<string, QuaternionPort>;
+  bindPositions: Map<string, { x: number; y: number; z: number }>;
   euler: EulerPort;
   deltaQuaternion: QuaternionPort;
 }
@@ -287,6 +288,7 @@ export function createThreeCharacterAdapter(
         activeClip: null,
         bones: new Map(),
         bindQuaternions: new Map(),
+        bindPositions: new Map(),
         euler: new runtime.Euler(),
         deltaQuaternion: new runtime.Quaternion(),
       };
@@ -307,11 +309,17 @@ export function createThreeCharacterAdapter(
        */
       const bones = new Map<string, Object3DPort>();
       const bindQuaternions = new Map<string, QuaternionPort>();
+      const bindPositions = new Map<string, { x: number; y: number; z: number }>();
       for (const [key, name] of Object.entries(BONE_NAMES)) {
         const bone = model.scene.getObjectByName(name);
         if (!bone) throw new Error(`Osso obrigatório ausente no GLB: ${name}`);
         bones.set(key, bone);
         bindQuaternions.set(key, new runtime.Quaternion().copy(bone.quaternion));
+        bindPositions.set(key, {
+          x: bone.position.x,
+          y: bone.position.y,
+          z: bone.position.z,
+        });
       }
 
       contexts.set(model, context);
@@ -327,9 +335,13 @@ export function createThreeCharacterAdapter(
        */
       context.bones.clear();
       context.bindQuaternions.clear();
+      context.bindPositions.clear();
       for (const [key, bone] of bones) context.bones.set(key, bone);
       for (const [key, quaternion] of bindQuaternions) {
         context.bindQuaternions.set(key, quaternion);
+      }
+      for (const [key, position] of bindPositions) {
+        context.bindPositions.set(key, position);
       }
 
       for (const clip of model.animations) {
@@ -412,10 +424,25 @@ export function createThreeCharacterAdapter(
       for (const [name, angle] of Object.entries(rotations)) {
         const bone = context.bones.get(name);
         const bind = context.bindQuaternions.get(name);
+        const bindPosition = context.bindPositions.get(name);
         if (!bone || !bind) continue;
-        context.euler.set(angle.x, angle.y, angle.z, "XYZ");
+        context.euler.set(angle.x, angle.y, angle.z, "ZYX");
         context.deltaQuaternion.setFromEuler(context.euler);
         bone.quaternion.copy(bind).multiply(context.deltaQuaternion);
+
+        /*
+         * Deslocamentos de osso do vanilla (agachar, golpe…), em 1/16 de
+         * bloco: a posição é a de repouso mais o delta. Sem delta, o osso
+         * volta exatamente ao repouso (senão a pose anterior ficaria).
+         */
+        if (bindPosition) {
+          const offset = pose.deslocamentos?.[name as keyof typeof pose.deslocamentos];
+          bone.position.set(
+            bindPosition.x + (offset?.x ?? 0) / 16,
+            bindPosition.y + (offset?.y ?? 0) / 16,
+            bindPosition.z + (offset?.z ?? 0) / 16,
+          );
+        }
       }
 
       const raiz = pose.raiz;

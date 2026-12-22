@@ -80,11 +80,16 @@ nenhum framework.
 
 ### Movimento procedural (a matemática do vanilla)
 
-`computarPoseDoPersonagem(entrada)` devolve a pose (ossos, quadril, fase,
-amplitude, yaw do corpo e da cabeça) a partir de:
+As fórmulas vêm do **jar do cliente 26.3** (lido por bytecode), não de aproximação:
+`HumanoidModel.setupAnim`, `setupSwimAnimation`, `setupAttackAnimation` e
+`AvatarRenderer.setupRotations`.
 
-- **velocidade real** (blocos/s) — o passo acelera pela raiz da velocidade e a
-  cadência tem teto;
+`computarPoseDoPersonagem(entrada)` devolve a pose (ossos, quadril, raiz,
+deslocamentos, fase, amplitude, yaw do corpo e da cabeça) a partir de:
+
+- **velocidade real** (blocos/s) — a cadência é a do jogo:
+  `amplitude = min(velocidade*4, 1)` e a fase avança `amplitude*20` rad/s
+  (é a distância percorrida que move as pernas, como no `WalkAnimationState`);
 - **pitch, yaw da cabeça, yaw do corpo e yaw de referência**;
 - **estados**: no ar, agachado, planando de elytra, voo criativo;
 - **postura**: em pé (padrão), nadando, escalando, sentado, montado ou deitado;
@@ -95,31 +100,35 @@ amplitude, yaw do corpo e da cabeça) a partir de:
 
 O que a pose cobre:
 
-- andar/correr com balanço de braços e pernas em oposição;
-- pose de **queda** (braços abertos, pernas assimétricas);
-- **voo criativo** (braços junto ao corpo, pernas esticadas);
-- **elytra/planando** (pose lida de frente: braços para trás e abertos, cabeça
-  erguida);
-- **agachar** (quadril desce 0,3 bloco, inclinação do tronco, pernas abrem);
-- **posturas completas**: natação com braçadas alternadas, escalada com braços
-  acima da cabeça, sentado com as coxas à frente e abertas, montado com as
-  pernas em volta da montaria e deitado de costas;
-- **ações de braço/tronco**: golpe em arco com a curva do vanilla
-  (`curvaDoGolpe`), mão à boca ao usar item, escudo à frente, mira estendida,
-  reação de dano e queda ao morrer;
-- **transformação da raiz**: deitar/morrer giram o MODELO inteiro (rotação e
-  deslocamento publicados em `pose.raiz`) sem escrever o yaw do host;
+- andar/correr com as amplitudes do vanilla (braços 1,0 · pernas 1,4 · torção
+  lateral de 0,005) e o balanço ocioso dos braços (`bobModelPart`);
+- **elytra/planando**: a cabeça a −45° e o **modelo inteiro** girado a −90°
+  (menos o pitch), como o `AvatarRenderer` — centrado na câmera de prévia;
+- **natação**: as três fases da braçada do 26.3 (tempo 0–14, 14–22, 22–26),
+  pernas batendo e o corpo na horizontal;
+- **montaria**: rotações exatas do passageiro (−π/5 nos braços, −9π/20 nas
+  pernas, ±π/10 e ±π/40);
+- **agachar**: tronco a 0,5 rad, braços +0,4, com os deslocamentos de
+  posição do vanilla (cabeça, tronco, braços e pernas) em `pose.deslocamentos`;
+- **golpe**: a curva `outQuart` do vanilla, com a torção do corpo, o
+  deslocamento dos braços e o braço em arco;
+- **poses de braço**: item à boca, escudo cruzado e mira estendida;
+- **posturas completas**: sentado, escalando e deitado (inspirado no dormir);
+- **transformação da raiz**: deitar/morrer/voar giram o MODELO inteiro
+  (rotação e deslocamento publicados em `pose.raiz`) sem escrever o yaw do host;
 - **cabeça segue o pitch** com limite de ±80°;
 - **corpo segue a cabeça** com gatilho de 30°, teto de 75° e limite de 80°;
 - **respiração** parada e oscilação vertical do quadril no passo;
-- suavização exponencial **independente da taxa de quadros**.
+- **conversão de convenção**: o vanilla escreve cada parte em coordenadas
+  absolutas; o nosso GLB tem `Body` como pai de `Head`/braços, então a pose é
+  convertida para local no fim (`localizar`).
 
 Funções puras exportadas para reaproveitar a matemática fora do renderizador:
 `menorDelta`, `suavizar`, `suavizarAngulo`, `corpoSegueAHead`, `taxaDaFase`,
 `amplitudeDoPasso`, `curvaDoGolpe`, `SPRINT_SPEED`, `BREATH_AMPLITUDE`,
 `ROTATION_DAMP`, `BLEND_DAMP`, as listas `POSTURAS` e `ACOES`, além dos tipos
 `EntradaDaPose`, `PoseDoPersonagem`, `OssosDoPersonagem`, `Angulo`,
-`PosturaDoPersonagem`, `AcaoDoPersonagem` e `RaizDaPose`.
+`PosturaDoPersonagem`, `AcaoDoPersonagem`, `RaizDaPose`.
 
 ## 4. Adaptador Three.js (injetado)
 

@@ -41,19 +41,15 @@ test("the posture and action catalogs are exported and default to the standing p
   assert.equal(invalida.acao, "nenhuma");
 });
 
-test("swimming alternates the crawl strokes", () => {
-  const a = pose({ postura: "nadando", fase: 0.4 });
-  const b = pose({ postura: "nadando", fase: 2.2 });
+test("swimming alternates the crawl strokes and kicks the legs", () => {
+  const a = pose({ postura: "nadando", fase: 0 });
+  const b = pose({ postura: "nadando", fase: 8 });
   assert.equal(a.postura, "nadando");
-  assert.ok(a.ossos.body.x < -0.5, "tronco inclinado para a frente");
-  assert.ok(a.ossos.leftArm.x > 1.4);
-  assert.ok(a.ossos.rightArm.x > 1.4);
-  assert.notEqual(a.ossos.leftArm.x, b.ossos.leftArm.x);
-  assert.equal(
-    Math.sign(a.ossos.leftArm.x - a.ossos.rightArm.x),
-    -Math.sign(b.ossos.leftArm.x - b.ossos.rightArm.x),
-    "as braçadas se invertem",
-  );
+  assert.ok(a.raiz.rotacao.x < 0, "o corpo vai para a horizontal");
+  assert.ok(a.raiz.deslocamento.z > 0, "o corpo é centrado na câmera");
+  assert.notEqual(a.ossos.leftArm.z, b.ossos.leftArm.z, "a braçada avança com a fase");
+  assert.ok(a.ossos.leftLeg.x > b.ossos.leftLeg.x, "as pernas batem em oposição");
+  assert.ok(a.ossos.rightLeg.x < b.ossos.rightLeg.x);
 });
 
 test("climbing puts the arms overhead", () => {
@@ -70,10 +66,15 @@ test("sitting bends the legs forward and lowers the hip", () => {
   assert.ok(quadril.y < 0);
 });
 
-test("riding spreads the legs to the sides", () => {
+test("riding uses the exact vanilla passenger rotations", () => {
   const { ossos } = pose({ postura: "montado" });
-  assert.ok(ossos.leftLeg.z > 0.3);
-  assert.ok(ossos.rightLeg.z < -0.3);
+  const perto = (real, alvo) => assert.ok(Math.abs(real - alvo) < 1e-6, `${real} != ${alvo}`);
+  perto(ossos.rightLeg.x, (-9 * Math.PI) / 20);
+  perto(ossos.rightLeg.y, Math.PI / 10);
+  perto(ossos.leftLeg.y, -Math.PI / 10);
+  perto(ossos.rightLeg.z, Math.PI / 40);
+  perto(ossos.leftLeg.z, -Math.PI / 40);
+  assert.ok(Math.abs(ossos.rightArm.x - -Math.PI / 5) < 0.01, "braços nas rédeas (com o balanço)");
 });
 
 test("lying down rotates the whole model through the root", () => {
@@ -83,16 +84,16 @@ test("lying down rotates the whole model through the root", () => {
   assert.ok(raiz.deslocamento.y > 0, "o corpo fica acima do chão");
 });
 
-test("the attack swing peaks in the middle and returns to rest", () => {
+test("the attack swing peaks early and returns to rest", () => {
   assert.equal(curvaDoGolpe(0), 0);
-  assert.equal(curvaDoGolpe(0.5), 1);
   assert.equal(curvaDoGolpe(1), 0);
-  assert.ok(curvaDoGolpe(0.3) > 0.5, "chega rápido");
-  assert.ok(curvaDoGolpe(0.9) < 0.15, "sai devagar");
+  // outQuart concentra o movimento no começo: o pico fica em t≈0,16.
+  assert.ok(curvaDoGolpe(0.16) > 0.99);
+  assert.ok(curvaDoGolpe(0.3) > curvaDoGolpe(0.5), "o pico é cedo");
 
   const antes = pose({ acao: "atacar", acaoT: 0 });
-  const noPico = pose({ acao: "atacar", acaoT: 0.5 });
-  assert.ok(noPico.ossos.rightArm.x > antes.ossos.rightArm.x + 1.3);
+  const noPico = pose({ acao: "atacar", acaoT: 0.16 });
+  assert.ok(noPico.ossos.rightArm.x < antes.ossos.rightArm.x - 1);
 
   // Sem acaoT o golpe é periódico no tempo, não congelado.
   const t0 = pose({ acao: "atacar", t: 0 });
@@ -102,13 +103,14 @@ test("the attack swing peaks in the middle and returns to rest", () => {
 
 test("item use, blocking and aiming move both arms", () => {
   const usar = pose({ acao: "usar-item" });
-  assert.ok(usar.ossos.rightArm.x > 1.4);
+  assert.ok(usar.ossos.rightArm.x < -0.2, "a mão sobe até a boca");
 
   const defender = pose({ acao: "defender" });
-  assert.ok(defender.ossos.leftArm.x > 0.9 && defender.ossos.rightArm.x > 0.9);
+  assert.ok(defender.ossos.leftArm.x < -0.9 && defender.ossos.rightArm.x < -0.9);
+  assert.ok(defender.ossos.leftArm.y > 0 && defender.ossos.rightArm.y < 0, "escudo cruzado");
 
   const mirar = pose({ acao: "mirar" });
-  assert.ok(mirar.ossos.rightArm.x > 1.3 && mirar.ossos.leftArm.x > 1.0);
+  assert.ok(mirar.ossos.rightArm.x < -1.5 && mirar.ossos.leftArm.x < -1.5);
 });
 
 test("hurt tilts the head back and death lays the body sideways", () => {
