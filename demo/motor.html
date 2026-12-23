@@ -343,12 +343,26 @@
       /* ── utilidades da página ─────────────────────────────────────── */
       const registro = document.getElementById("registro");
       const linhas = [];
+      /*
+       * O log é escrito em LOTE, uma vez por quadro: durante uma animação
+       * chegam vários eventos por quadro, e reescrever o <pre> a cada um
+       * custa layout de graça.
+       */
+      let anotarAgendado = false;
       const anotar = (mensagem) => {
         linhas.push(mensagem);
         if (linhas.length > 300) linhas.shift();
-        registro.textContent = linhas.join("\n");
-        registro.scrollTop = registro.scrollHeight;
+        if (anotarAgendado) return;
+        anotarAgendado = true;
+        requestAnimationFrame(() => {
+          anotarAgendado = false;
+          registro.textContent = linhas.join("\n");
+          registro.scrollTop = registro.scrollHeight;
+        });
       };
+      /** Deixa o navegador pintar antes de um passo pesado. */
+      const respirar = () =>
+        new Promise((resolver) => requestAnimationFrame(() => resolver()));
       const falhou = (onde, erro) => {
         anotar(`ERRO em ${onde}: ${erro?.message ?? erro}`);
         console.error(onde, erro);
@@ -414,6 +428,8 @@
       });
       await handle.ready;
       anotar("personagem pronto");
+      // O personagem já está desenhado: o resto entra depois do primeiro quadro.
+      await respirar();
 
       // Câmera livre: o adaptador só posiciona a câmera quando alguém pede,
       // então os controles podem ser donos dela.
@@ -659,8 +675,25 @@
           secao.hidden = secao.id !== `aba-${nome}`;
         }
       }
+      const abasPreparadas = new Set();
+      async function prepararAba(nome) {
+        if (abasPreparadas.has(nome)) return;
+        abasPreparadas.add(nome);
+        if (nome === "itens") {
+          preencherItens();
+          if (temPack) await carregarItem(porId("item-selecao").value);
+        } else if (nome === "blocos") {
+          preencherBlocos();
+          if (temPack) await carregarBloco(porId("bloco-selecao").value);
+        } else if (nome === "armaduras") {
+          montarSlotsDeArmadura();
+        }
+      }
       for (const botao of document.querySelectorAll(".aba-botao")) {
-        botao.addEventListener("click", () => mostrarAba(botao.dataset.aba));
+        botao.addEventListener("click", () => {
+          mostrarAba(botao.dataset.aba);
+          prepararAba(botao.dataset.aba).catch((erro) => falhou(`aba ${botao.dataset.aba}`, erro));
+        });
       }
 
       /* ── animações ───────────────────────────────────────────── */
@@ -1463,6 +1496,8 @@
       async function importarSchematic(arquivo) {
         porId("cena-erro").textContent = "";
         try {
+          porId("cena-erro").textContent = "lendo o .schem…";
+          await respirar();
           const bytes = new Uint8Array(await arquivo.arrayBuffer());
           // O motor lê o .schem, troca o volume e só então malha.
           const carregada = await motor.carregarSchematic(bytes, {
@@ -1760,9 +1795,6 @@
         atualizarStatus();
       }
 
-      preencherItens();
-      preencherBlocos();
-      montarSlotsDeArmadura();
       desenharGrade();
       atualizarSeletorDaCena();
       atualizarListaDeAnimacoes();
@@ -1778,11 +1810,6 @@
         tocarAnimacao(lerAnimacao(JSON.parse(porId("anim-editor").value), primeiraAnimacao.id));
       }
 
-      // Carrega o item e o bloco iniciais (só quando o pack existe).
-      if (temPack) {
-        await carregarItem(porId("item-selecao").value);
-        await carregarBloco(porId("bloco-selecao").value);
-      }
 
       // Ganchos de medição (o `medir-motor.mjs` e o teste de desempenho leem daqui).
       window.__motorDebug = {

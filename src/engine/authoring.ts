@@ -42,6 +42,24 @@ import {
 /** Um objeto da cena Three que a ponte devolve (grupo ou malha). */
 export type ObjetoDaCena = ReturnType<PonteDoMotor["malhaDaCena"]>;
 
+/** O mínimo de um objeto Three para liberar os recursos dele. */
+interface Descartavel {
+  children?: Descartavel[];
+  geometry?: { dispose?(): void };
+  material?: { dispose?(): void } | Array<{ dispose?(): void }>;
+}
+
+/** Descarta geometria e material de uma árvore (a textura é do cache). */
+function descartarObjeto(objeto: Descartavel): void {
+  objeto.geometry?.dispose?.();
+  if (Array.isArray(objeto.material)) {
+    for (const material of objeto.material) material.dispose?.();
+  } else {
+    objeto.material?.dispose?.();
+  }
+  for (const filho of objeto.children ?? []) descartarObjeto(filho);
+}
+
 /** Os quatro espaços de armadura do modelo do jogador. */
 export const ESPACOS_DE_ARMADURA = ["head", "chest", "legs", "feet"] as const;
 
@@ -566,7 +584,11 @@ export class MotorDeAuthoring extends MinecraftEngine {
     grupo.position.set(posicao[0], posicao[1], posicao[2]);
 
     if ((opcoes.adicionarNaCena ?? true) && this.personagem?.cena) {
-      if (this.grupoDaCena) this.personagem.cena.remove(this.grupoDaCena);
+      if (this.grupoDaCena) {
+        this.personagem.cena.remove(this.grupoDaCena);
+        // Remover da cena não libera a GPU: geometria e material são descartados.
+        descartarObjeto(this.grupoDaCena);
+      }
       this.personagem.cena.add(grupo);
       this.grupoDaCena = grupo;
     }
