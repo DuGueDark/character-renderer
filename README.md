@@ -18,16 +18,15 @@ DzBot site, a plain HTML page, a desktop app or a test double.
 
 ## Install
 
-The package is published to **GitHub Packages** under the `@duguedark` scope.
-Add the registry to your project `.npmrc` (a token with `read:packages`):
-
-```ini
-@duguedark:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
-```
-
 ```sh
 npm install @duguedark/character-renderer three
+```
+
+Prefer a checkout? With the public repo you can also install straight from
+GitHub (the `prepare` script builds it on install):
+
+```sh
+npm install github:DuGueDark/character-renderer three
 ```
 
 Or skip npm entirely for the web: copy

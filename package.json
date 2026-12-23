@@ -82,6 +82,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.cjs.json && node scripts/mark-cjs.mjs && node scripts/build-browser.mjs",
+    "prepare": "npm run build",
     "build:types": "tsc -p tsconfig.json",
     "build:browser": "node scripts/build-browser.mjs",
     "test": "npm run build && node --test test/*.spec.mjs",
@@ -101,6 +102,6 @@
     "typescript": "^6.0.0"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
+    "access": "public"
   }
 }
