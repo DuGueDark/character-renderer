@@ -415,11 +415,25 @@ taxaDaFase(velocidade: number): number
 amplitudeDoPasso(velocidade: number): number
 curvaDoGolpe(acaoT: number): number
 suavizarPose(atual, alvo, taxa?, dt?): PoseDoPersonagem
+camadaDoPasso(t, corrida, amplitude): CamadaDeAnimacao
+camadaDeAgachar(): CamadaDeAnimacao
+camadaDeVoar(abertura?): CamadaDeAnimacao
+camadaDeNadar(t): CamadaDeAnimacao
+camadaDeAcenar(t, braco?): CamadaDeAnimacao
+eulerZyxDeQuat(q): Angulo
+quatDeEulerZyx(angulo): Quaternio
 ```
+
+The walk/run, crouch, elytra-flight, swim and wave layers are ported from
+[skinview3d](https://github.com/bs-community/skinview3d) (MIT, see NOTICE.md):
+they are the stylized poses that library is known for, rewritten as pure
+functions in this package's world-space convention. Everything else (the
+postures, the actions, the look direction and the cadence from the real
+velocity) stays the vanilla math described above.
 
 ```ts
 const POSTURAS = ["em-pe", "nadando", "escalando", "sentado", "montado", "deitado", "voando"] as const;
-const ACOES = ["nenhuma", "atacar", "usar-item", "defender", "mirar", "levar-dano", "morrer"] as const;
+const ACOES = ["nenhuma", "atacar", "usar-item", "defender", "mirar", "acenar", "levar-dano", "morrer"] as const;
 
 interface EntradaDaPose {
   t: number;

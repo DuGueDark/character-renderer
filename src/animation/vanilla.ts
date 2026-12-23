@@ -19,7 +19,23 @@
  * pai de `Head`/`Right_Arm`/`Left_Arm`, enquanto no vanilla essas partes são
  * IRMÃS. Por isso a conta é feita em convenção de MUNDO (como o vanilla
  * escreve) e convertida para LOCAL no fim (`localizar`).
+ *
+ * ⭐ MESCLADO COM O skinview3d (MIT, ver `skinview.ts` e NOTICE.md): o passo
+ * (andar/correr), o agachar, o voo de elitra, a natação e o acenar usam as
+ * poses estilizadas deles — mais expressivas que a matemática crua do
+ * `HumanoidModel` — sobre a MESMA base: postura, ação, olhar e cadência
+ * continuam saindo daqui.
  */
+
+import {
+  camadaDeAcenar,
+  camadaDeAgachar,
+  camadaDeNadar,
+  camadaDeVoar,
+  camadaDoPasso,
+} from "./skinview.js";
+
+export * from "./skinview.js";
 
 /* ─────────────────────────────────────────────────────────────────────────────
  * CONSTANTES DO VANILLA (lidas do jar 26.3)
@@ -33,14 +49,6 @@ const ARM_SWING = 2.0 * 0.5;
 const LEG_SWING = 1.4;
 /** Torção lateral fixa das pernas (`yRot`/`zRot` = ±0.005). */
 const LEG_TWIST = 0.005;
-/** Natação: as pernas batem em `cos(limbSwing * 0.33333334)` com 0.3. */
-const SWIM_LEG_FREQUENCY = 0.33333334;
-const SWIM_LEG_AMPLITUDE = 0.3;
-/** Natação: o ciclo das braçadas mede 26. */
-const SWIM_CYCLE = 26;
-/** Agachar: `body.xRot = 0.5`, `arm.xRot += 0.4`. */
-const CROUCH_BODY = 0.5;
-const CROUCH_ARM = 0.4;
 
 /**
  * A velocidade de corrida do jogador (blocos/s).
@@ -71,8 +79,6 @@ const BREATH_RATE = 1.1;
  * ⭐ EXPORTADA pelo mesmo motivo do `SPRINT_SPEED`.
  */
 export const BREATH_AMPLITUDE = 0.012;
-/** Os braços não ficam colados ao tronco. */
-const ARM_SPLAY = 0.06;
 /** O sobe-e-desce do quadril a cada passo. */
 const WALK_BOB = 0.45;
 /** Com que velocidade o ângulo da cabeça/pitch acompanha o dado. */
@@ -128,6 +134,7 @@ export const ACOES = [
   "usar-item",
   "defender",
   "mirar",
+  "acenar",
   "levar-dano",
   "morrer",
 ] as const;
@@ -150,11 +157,6 @@ export function curvaDoGolpe(acaoT: number): number {
   const t = limitar(finito(acaoT, 0), 0, 1);
   const curva = Math.sin(outQuart(t) * Math.PI);
   return t >= 1 ? 0 : curva;
-}
-
-/** `quadraticArmUpdate` do vanilla: `-65 * f + f * f`. */
-function quadraticArmUpdate(valor: number): number {
-  return -65 * valor + valor * valor;
 }
 
 function normalizarPostura(valor: PosturaDoPersonagem | undefined): PosturaDoPersonagem {
@@ -371,24 +373,36 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
   const passo = amplitudeDoPasso(velocidade);
   const respiracao = Math.sin(t * BREATH_RATE * Math.PI * 2) * BREATH_AMPLITUDE;
 
-  /* ── 1. passo (vanilla) ─────────────────────────────────────────────── */
-  const swing = Math.cos(fase * SWING_FREQUENCY);
+  /* ── 1. passo (vanilla + skinview3d mesclados) ─────────────────────── */
+  /*
+   * A base do passo agora é a do skinview3d (`camadaDoPasso`): Walking e
+   * Running mesclados por `corrida`, com o Idle quando o bot para. A cadência
+   * continua sendo a NOSSA (`fase`, integrada da velocidade real) e a
+   * amplitude é o `limbSwingAmount` do vanilla (`passo`).
+   */
+  const corrida = limitar((velocidade - 2) / 2, 0, 1);
+  const camadaPasso = camadaDoPasso(fase, corrida, passo);
+  const membro = (angulo: Angulo | undefined): Angulo => ({
+    x: angulo?.x ?? 0,
+    y: angulo?.y ?? 0,
+    z: angulo?.z ?? 0,
+  });
   // Convenção de MUNDO: cada osso com o ângulo absoluto que o vanilla escreve.
   const mundo: OssosDoPersonagem = {
-    // rightArm = cos(f + π) * 2 * 0.5; leftArm = cos(f) * 2 * 0.5
-    leftArm: { x: swing * ARM_SWING * passo, y: 0, z: ARM_SPLAY },
-    rightArm: { x: -swing * ARM_SWING * passo, y: 0, z: -ARM_SPLAY },
-    // rightLeg = cos(f) * 1.4; leftLeg = cos(f + π) * 1.4
-    leftLeg: { x: -swing * LEG_SWING * passo, y: -LEG_TWIST, z: -LEG_TWIST },
-    rightLeg: { x: swing * LEG_SWING * passo, y: LEG_TWIST, z: LEG_TWIST },
-    body: { x: respiracao, y: 0, z: 0 },
-    head: { x: -pitch, y: 0, z: 0 },
+    leftArm: membro(camadaPasso.ossos.leftArm),
+    rightArm: membro(camadaPasso.ossos.rightArm),
+    leftLeg: { x: camadaPasso.ossos.leftLeg?.x ?? 0, y: -LEG_TWIST, z: -LEG_TWIST },
+    rightLeg: { x: camadaPasso.ossos.rightLeg?.x ?? 0, y: LEG_TWIST, z: LEG_TWIST },
+    body: { x: respiracao + (camadaPasso.ossos.body?.x ?? 0), y: 0, z: camadaPasso.ossos.body?.z ?? 0 },
+    head: { x: -pitch + (camadaPasso.ossos.head?.x ?? 0), y: 0, z: 0 },
   };
   const quadril = {
-    x: 0,
-    y: -Math.abs(Math.sin(fase)) * WALK_BOB * passo,
+    x: camadaPasso.quadril?.x ?? 0,
+    y: -Math.abs(Math.sin(fase)) * WALK_BOB * passo + (camadaPasso.quadril?.y ?? 0),
     z: 0,
   };
+  // Balanço lateral da cabeça (só na caminhada): soma ao yaw real no fim.
+  const cabecaBalancoY = camadaPasso.ossos.head?.y ?? 0;
   const raiz: RaizDaPose = { rotacao: anguloZero(), deslocamento: { x: 0, y: 0, z: 0 } };
   const deslocamentos: Partial<Record<NomeDoOsso, Angulo>> = {};
 
@@ -526,6 +540,10 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     mundo.rightArm.x = -Math.PI / 2 + mundo.head.x;
     mundo.leftArm.x = -Math.PI / 2 + mundo.head.x;
     mundo.leftArm.z = 0;
+  } else if (acao === "acenar") {
+    // WaveAnimation do skinview3d (a mão no alto, oscilando).
+    const camada = camadaDeAcenar(t);
+    mundo.leftArm = membro(camada.ossos.leftArm);
   }
 
   /* ── 4. golpe (vanilla: setupAttackAnimation) ───────────────────────── */
@@ -586,25 +604,24 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     quadril.y = 0;
   }
 
-  /* ── 5. agachar (vanilla: isCrouching) ──────────────────────────────── */
+  /* ── 5. agachar (skinview3d CrouchAnimation) ───────────────────────── */
   if (agachado) {
     /*
-     * O vanilla é IRMÃO de tudo: `body.xRot = 0.5`, `arm.xRot += 0.4` e
-     * posições (head.y +4.2, body.y +3.2, arm.y +3.2, leg.z +4).
-     * Em convenção de mundo escrevemos o mesmo; a hierarquia do nosso GLB é
-     * resolvida no `localizar` e as POSIÇÕES vão para `deslocamentos`.
+     * A pose é a deles no ponto assentado. Rotações e posições vêm de lá;
+     * a cabeça continua olhando (o pitch é nosso e funcional) e as pernas
+     * mantêm o deslocamento z do vanilla (o eixo deles é oposto, ver
+     * `camadaDeAgachar`).
      */
-    mundo.body.x = CROUCH_BODY;
-    mundo.leftArm.x += CROUCH_ARM;
-    mundo.rightArm.x += CROUCH_ARM;
-    /*
-     * Posições do vanilla (y para baixo: +4.2 é DESCER 4.2):
-     * head +4.2, body +3.2, arms +3.2, legs z +4.
-     * Como `Head`/`*_Arm` são FILHOS do `Body` no GLB, o deslocamento do pai
-     * já conta: a cabeça local leva só a diferença (1.0) e os braços, nada.
-     */
-    deslocamentos.head = { x: 0, y: -1.0, z: 0 };
-    deslocamentos.body = { x: 0, y: -3.2, z: 0 };
+    const camada = camadaDeAgachar();
+    mundo.body.x = camada.ossos.body?.x ?? mundo.body.x;
+    mundo.leftArm.x += camada.ossos.leftArm?.x ?? 0;
+    mundo.rightArm.x += camada.ossos.rightArm?.x ?? 0;
+    mundo.leftArm.z = camada.ossos.leftArm?.z ?? mundo.leftArm.z;
+    mundo.rightArm.z = camada.ossos.rightArm?.z ?? mundo.rightArm.z;
+    if (camada.deslocamentos?.body) deslocamentos.body = camada.deslocamentos.body;
+    if (camada.deslocamentos?.head) deslocamentos.head = camada.deslocamentos.head;
+    if (camada.deslocamentos?.leftArm) deslocamentos.leftArm = camada.deslocamentos.leftArm;
+    if (camada.deslocamentos?.rightArm) deslocamentos.rightArm = camada.deslocamentos.rightArm;
     deslocamentos.leftLeg = { x: 0, y: 0, z: 4 };
     deslocamentos.rightLeg = { x: 0, y: 0, z: 4 };
   }
@@ -639,51 +656,16 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     // traz o centro para perto do alvo. É nado, não há chão.
     raiz.deslocamento.y += 12;
 
-    const tempoDaBracada = fase % SWIM_CYCLE;
-    const esquerda = 1; // swimAmount
-    const direita = 1;
-    if (tempoDaBracada < 14) {
-      mundo.leftArm.x = rotLerpRad(esquerda, mundo.leftArm.x, 0);
-      mundo.rightArm.x = lerp(direita, mundo.rightArm.x, 0);
-      mundo.leftArm.y = rotLerpRad(esquerda, mundo.leftArm.y, Math.PI);
-      mundo.rightArm.y = lerp(direita, mundo.rightArm.y, Math.PI);
-      mundo.leftArm.z = rotLerpRad(
-        esquerda,
-        mundo.leftArm.z,
-        Math.PI + 1.8707964 * (quadraticArmUpdate(tempoDaBracada) / quadraticArmUpdate(14)),
-      );
-      mundo.rightArm.z = lerp(
-        direita,
-        mundo.rightArm.z,
-        Math.PI - 1.8707964 * (quadraticArmUpdate(tempoDaBracada) / quadraticArmUpdate(14)),
-      );
-    } else if (tempoDaBracada < 22) {
-      const fracao = (tempoDaBracada - 14) / 8;
-      mundo.leftArm.x = rotLerpRad(esquerda, mundo.leftArm.x, (Math.PI / 2) * fracao);
-      mundo.rightArm.x = lerp(direita, mundo.rightArm.x, (Math.PI / 2) * fracao);
-      mundo.leftArm.y = rotLerpRad(esquerda, mundo.leftArm.y, Math.PI);
-      mundo.rightArm.y = lerp(direita, mundo.rightArm.y, Math.PI);
-      mundo.leftArm.z = rotLerpRad(esquerda, mundo.leftArm.z, 5.012389 - 1.8707964 * fracao);
-      mundo.rightArm.z = lerp(direita, mundo.rightArm.z, 1.2707963 + 1.8707964 * fracao);
-    } else if (tempoDaBracada < SWIM_CYCLE) {
-      const fracao = (tempoDaBracada - 22) / 4;
-      mundo.leftArm.x = rotLerpRad(esquerda, mundo.leftArm.x, Math.PI / 2 - (Math.PI / 2) * fracao);
-      mundo.rightArm.x = lerp(direita, mundo.rightArm.x, Math.PI / 2 - (Math.PI / 2) * fracao);
-      mundo.leftArm.y = rotLerpRad(esquerda, mundo.leftArm.y, Math.PI);
-      mundo.rightArm.y = lerp(direita, mundo.rightArm.y, Math.PI);
-      mundo.leftArm.z = rotLerpRad(esquerda, mundo.leftArm.z, Math.PI);
-      mundo.rightArm.z = lerp(direita, mundo.rightArm.z, Math.PI);
-    }
-    mundo.leftLeg.x = lerp(
-      1,
-      mundo.leftLeg.x,
-      SWIM_LEG_AMPLITUDE * Math.cos(fase * SWIM_LEG_FREQUENCY + Math.PI),
-    );
-    mundo.rightLeg.x = lerp(
-      1,
-      mundo.rightLeg.x,
-      SWIM_LEG_AMPLITUDE * Math.cos(fase * SWIM_LEG_FREQUENCY),
-    );
+    /*
+     * A braçada e as pernas são as do skinview3d (`camadaDeNadar`): keyframes
+     * de quatérnio convertidos para o nosso Euler ZYX. O corpo deitado, o
+     * enquadramento e a cabeça continuam nossos.
+     */
+    const camadaNado = camadaDeNadar(t);
+    mundo.leftArm = membro(camadaNado.ossos.leftArm);
+    mundo.rightArm = membro(camadaNado.ossos.rightArm);
+    mundo.leftLeg = membro(camadaNado.ossos.leftLeg);
+    mundo.rightLeg = membro(camadaNado.ossos.rightLeg);
     mundo.head.x = rotLerpRad(1, mundo.head.x, -Math.PI / 4);
   }
 
@@ -703,6 +685,11 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     // +14 sobe ~12 unidades (~154 px). Ela voa — não há chão para bater.
     raiz.deslocamento.y += 14;
     raiz.deslocamento.z += 16;
+    // FlyingAnimation do skinview3d: asas/braços abertos (sinal medido no
+    // nosso rig: abrir é leftArm.z < 0 e rightArm.z > 0).
+    const camadaVoo = camadaDeVoar(1);
+    mundo.leftArm.z += camadaVoo.ossos.leftArm?.z ?? 0;
+    mundo.rightArm.z += camadaVoo.ossos.rightArm?.z ?? 0;
   }
   /*
    * Queda e voo criativo NÃO têm pose própria no vanilla: o modelo fica na
@@ -725,7 +712,7 @@ export function computarPoseDoPersonagem(entrada: EntradaDaPose): PoseDoPersonag
     menorDelta(yawReferencia + yawDoCorpo, headYaw),
     -HEAD_YAW_LIMIT,
     HEAD_YAW_LIMIT,
-  );
+  ) + cabecaBalancoY;
 
   const ossos = localizar(mundo, yawDoCorpo, yawDaCabeca, torcao);
 

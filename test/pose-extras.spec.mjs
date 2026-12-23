@@ -42,14 +42,18 @@ test("the posture and action catalogs are exported and default to the standing p
 });
 
 test("swimming alternates the crawl strokes and kicks the legs", () => {
-  const a = pose({ postura: "nadando", fase: 0 });
-  const b = pose({ postura: "nadando", fase: 8 });
+  // A braçada agora é a do skinview3d: ela avança com o TEMPO (`t`), não com a
+  // fase do passo — o ciclo deles é um relógio próprio (período 1.3 s).
+  const a = pose({ postura: "nadando", t: 0.1 });
+  const b = pose({ postura: "nadando", t: 0.45 });
   assert.equal(a.postura, "nadando");
   assert.ok(a.raiz.rotacao.x < 0, "o corpo vai para a horizontal");
   assert.ok(a.raiz.deslocamento.z > 0, "o corpo é centrado na câmera");
-  assert.notEqual(a.ossos.leftArm.z, b.ossos.leftArm.z, "a braçada avança com a fase");
-  assert.ok(a.ossos.leftLeg.x > b.ossos.leftLeg.x, "as pernas batem em oposição");
-  assert.ok(a.ossos.rightLeg.x < b.ossos.rightLeg.x);
+  assert.notEqual(a.ossos.leftArm.z, b.ossos.leftArm.z, "a braçada avança com o tempo");
+  const c = pose({ postura: "nadando", t: 0.1 });
+  const d = pose({ postura: "nadando", t: 0.2 });
+  assert.ok(c.ossos.leftLeg.x !== d.ossos.leftLeg.x, "as pernas batem");
+  assert.ok(Math.sign(c.ossos.leftLeg.x) !== Math.sign(c.ossos.rightLeg.x), "em oposição");
 });
 
 test("climbing swings the limbs like the vanilla walk (ladder has no pose)", () => {

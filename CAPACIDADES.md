@@ -94,15 +94,17 @@ deslocamentos, fase, amplitude, yaw do corpo e da cabeça) a partir de:
 - **estados**: no ar, agachado, planando de elytra, voo criativo;
 - **postura**: em pé (padrão), nadando, escalando, sentado, montado,
   deitado ou voando;
-- **ação**: nenhuma (padrão), atacar, usar item, defender, mirar, levar dano ou
-  morrer (com progresso `acaoT` opcional para o golpe);
+- **ação**: nenhuma (padrão), atacar, usar item, defender, mirar, acenar,
+  levar dano ou morrer (com progresso `acaoT` opcional para o golpe);
 - `fase` opcional (acumulador) ou derivada do tempo;
 - `t` (relógio da animação).
 
 O que a pose cobre:
 
-- andar/correr com as amplitudes do vanilla (braços 1,0 · pernas 1,4 · torção
-  lateral de 0,005) e o balanço ocioso dos braços (`bobModelPart`);
+- andar/correr com as poses do **skinview3d** (Walking/Running mesclados pela
+  velocidade: pernas 0,5→1,3 · braços 0,5→1,5 · pulo e gingado da corrida ·
+  balanço da cabeça na caminhada) sobre a cadência real do passo, mais o
+  balanço ocioso dos braços;
 - **elytra/planando**: a cabeça a −45° e o **modelo inteiro** girado a −90°
   (menos o pitch), como o `AvatarRenderer` — centrado na câmera de prévia;
 - **voo criativo (`voando`)**: ⚠️ acréscimo NOSSO (o vanilla não tem pose de
@@ -110,12 +112,13 @@ O que a pose cobre:
   velocidade, a cabeça compensa, os braços varrem para fora/atrás e as pernas
   vão juntas atrás, com micro-alternância assimétrica. Tudo é contínuo em `t`
   e em `velocidade` (nunca pisca entre quadros);
-- **natação**: as três fases da braçada do 26.3 (tempo 0–14, 14–22, 22–26),
-  pernas batendo e o corpo na horizontal;
+- **natação**: a braçada em keyframes do **skinview3d** (braços em círculo) e
+  as pernas batendo, com o corpo na horizontal do vanilla;
 - **montaria**: rotações exatas do passageiro (−π/5 nos braços, −9π/20 nas
   pernas, ±π/10 e ±π/40);
-- **agachar**: tronco a 0,5 rad, braços +0,4, com os deslocamentos de
-  posição do vanilla (cabeça, tronco, braços e pernas) em `pose.deslocamentos`;
+- **agachar**: a pose do **skinview3d** (tronco a 0,454 rad, braços +0,41 com
+  ±0,1 de abertura e os deslocamentos de posição em `pose.deslocamentos`) mais
+  o deslocamento das pernas do vanilla;
 - **golpe**: a curva `outQuart` do vanilla, com a torção do corpo, o
   deslocamento dos braços e o braço em arco;
 - **poses de braço**: item à boca, escudo cruzado e mira estendida;
