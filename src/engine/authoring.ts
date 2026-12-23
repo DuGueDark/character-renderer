@@ -16,7 +16,14 @@ import { ErroDoMotor } from "./formato.js";
 import { camadaDaTextura, type EspacoDeArmadura } from "../item/armadura.js";
 import { rotacionarQuads } from "./bloco.js";
 import type { CameraDaCena } from "./cena.js";
-import { extrudarTextura, quadsDoModelo, resolverTextura, type ModeloResolvido } from "./item.js";
+import {
+  extrudarTextura,
+  pontoDeEmpunhadura,
+  quadsDoModelo,
+  resolverTextura,
+  type Empunhadura,
+  type ModeloResolvido,
+} from "./item.js";
 import type { QuadDaCaixa } from "./modelo.js";
 import { MinecraftEngine, type OpcoesDoMotor } from "./motor.js";
 import type { PacoteDeAssets } from "./pacote.js";
@@ -82,10 +89,15 @@ export interface OpcoesDoItemNaMao {
   altura?: number;
   /** Máscara de opacidade do sprite (x da esquerda, y do topo). */
   opaco?: (x: number, y: number) => boolean;
-  /** Ajuste fino no espaço do osso (padrão: medido no rig). */
+  /** Ajuste fino no espaço do osso (padrão: o `display` do modelo). */
   posicao?: [number, number, number];
   rotacao?: [number, number, number];
   escala?: number;
+  /**
+   * O que fica no pivô da mão: a EMPUNHADURA (onde se segura, padrão) ou o
+   * CENTRO do modelo (para itens que se apoiam, como um quadro).
+   */
+  ancora?: "empunhadura" | "centro";
 }
 
 export interface ItemNaMao {
@@ -96,6 +108,8 @@ export interface ItemNaMao {
   malha: ObjetoDaCena | null;
   /** O pivô preso ao osso (o que se remove para desequipar). */
   pivo: ObjetoDaCena | null;
+  /** A empunhadura medida (ponto e caixa, em 1/16 de bloco). */
+  empunhadura: Empunhadura;
   /** O modelo não tem elementos: é sprite 2D. */
   plano: boolean;
   /** O item foi entregue ao `setHeldItem` do personagem. */
@@ -375,6 +389,7 @@ export class MotorDeAuthoring extends MinecraftEngine {
         quads: quadsFinais,
         malha: null,
         pivo: null,
+        empunhadura: pontoDeEmpunhadura(idDoItem, modelo, undefined),
         plano,
         naMaoDoPersonagem: true,
       };
@@ -408,6 +423,26 @@ export class MotorDeAuthoring extends MinecraftEngine {
         escala: [1, 1, 1] as [number, number, number],
       };
 
+    /*
+     * A mão segura a EMPUNHADURA, não o centro geométrico: o ponto sai da
+     * caixa real do modelo (com a máscara do sprite) e da família do item.
+     */
+    const empunhadura = pontoDeEmpunhadura(
+      idDoItem,
+      modelo,
+      opcoes.opaco && opcoes.largura && opcoes.altura
+        ? { largura: opcoes.largura, altura: opcoes.altura, opaco: opcoes.opaco }
+        : undefined,
+    );
+    const ancora =
+      opcoes.ancora === "centro"
+        ? ([
+            -(empunhadura.caixa.min[0] + empunhadura.caixa.max[0]) / 2,
+            -(empunhadura.caixa.min[1] + empunhadura.caixa.max[1]) / 2,
+            -(empunhadura.caixa.min[2] + empunhadura.caixa.max[2]) / 2,
+          ] as [number, number, number])
+        : (empunhadura.ponto.map((valor) => -valor) as [number, number, number]);
+
     const pivo = this.ponte.malhaDeQuads([], {}, { nome: `Pivo_${idDoItem}_${mao}` });
     const pontoDaMao = this.personagem?.pontoDaMao?.(mao) ?? [0.06 * espelho, -1.35, 0];
     pivo.position.set(
@@ -425,7 +460,7 @@ export class MotorDeAuthoring extends MinecraftEngine {
       opcoes.escala ?? display.escala[1],
       opcoes.escala ?? display.escala[2],
     );
-    malha.position.set(-0.5, -0.5, -0.5);
+    malha.position.set(ancora[0] / 16, ancora[1] / 16, ancora[2] / 16);
     pivo.add(malha);
 
     const osso = this.personagem?.osso?.(mao === "esquerda" ? "Left_Arm" : "Right_Arm");
@@ -437,6 +472,7 @@ export class MotorDeAuthoring extends MinecraftEngine {
       quads: quadsFinais,
       malha,
       pivo,
+      empunhadura,
       plano,
       naMaoDoPersonagem: false,
     };

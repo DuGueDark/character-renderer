@@ -91,6 +91,36 @@
       "tipo": "cena",
       "id": "torre",
       "arquivo": "cenas/torre.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "agachar",
+      "arquivo": "animacoes/agachar.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "voar",
+      "arquivo": "animacoes/voar.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "dano",
+      "arquivo": "animacoes/dano.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "sentar",
+      "arquivo": "animacoes/sentar.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "dormir",
+      "arquivo": "animacoes/dormir.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "escalar",
+      "arquivo": "animacoes/escalar.json"
     }
   ]
 }

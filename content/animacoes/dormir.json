@@ -1,0 +1,86 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "dormir",
+  "loop": true,
+  "canais": {
+    "body": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 1.55
+        }
+      ],
+      "posicao": [
+        {
+          "t": 0,
+          "y": -5
+        }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": -0.2
+        },
+        {
+          "t": 2,
+          "x": -0.26,
+          "easing": "easeInOut"
+        },
+        {
+          "t": 4,
+          "x": -0.2,
+          "easing": "easeInOut"
+        }
+      ]
+    },
+    "leftArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0.2,
+          "z": -0.9
+        }
+      ]
+    },
+    "rightArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0.2,
+          "z": 0.9
+        }
+      ]
+    },
+    "leftLeg": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 1.5
+        }
+      ],
+      "posicao": [
+        {
+          "t": 0,
+          "y": -5
+        }
+      ]
+    },
+    "rightLeg": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 1.5
+        }
+      ],
+      "posicao": [
+        {
+          "t": 0,
+          "y": -5
+        }
+      ]
+    }
+  }
+}

@@ -412,6 +412,23 @@ test("um item 3D vira malha presa ao braço direito", async () => {
   assert.ok(resultado.quads.length > 0);
 });
 
+test("o item é ancorado pela empunhadura medida", async () => {
+  const { motor } = motorFalso();
+  const resultado = await motor.adicionarItemNaMao("espada_3d");
+  const [px, py, pz] = resultado.empunhadura.ponto;
+  assert.equal(resultado.malha.position.x, -px / 16);
+  assert.equal(resultado.malha.position.y, -py / 16);
+  assert.equal(resultado.malha.position.z, -pz / 16);
+  assert.equal(resultado.pivo.children.length, 1, "a malha vive dentro do pivô");
+});
+
+test("a âncora pode ser o centro do modelo", async () => {
+  const { motor } = motorFalso();
+  const resultado = await motor.adicionarItemNaMao("espada_3d", { ancora: "centro" });
+  const { min, max } = resultado.empunhadura.caixa;
+  assert.equal(resultado.malha.position.x, -((min[0] + max[0]) / 2) / 16);
+});
+
 test("o item na mão esquerda vai para o osso esquerdo", async () => {
   const { motor, ossos } = motorFalso();
   await motor.adicionarItemNaMao("espada_3d", { mao: "esquerda" });

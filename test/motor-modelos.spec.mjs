@@ -3,8 +3,10 @@ import test from "node:test";
 
 import {
   ErroDoMotor,
+  caixaDoModelo,
   extrudarTextura,
   lerBbmodel,
+  pontoDeEmpunhadura,
   quadsDoElemento,
   quadsDoModelo,
   resolverModelo,
@@ -218,6 +220,51 @@ test("os elementos do modelo viram quads", () => {
   });
   assert.equal(resolvido.plano, false);
   assert.equal(quadsDoModelo(resolvido).length, 1);
+});
+
+const sprite = () => resolverModelo("item/x", { "minecraft:item/x": { textures: { layer0: "item/x" } } });
+// Máscara 4x4 com um desenho 2x2 em (1,1) (y do topo).
+const mascara = {
+  largura: 4,
+  altura: 4,
+  opaco: (x, y) => x >= 1 && x <= 2 && y >= 1 && y <= 2,
+};
+
+test("a caixa do modelo com elementos é a união dos cantos", () => {
+  const modelo = resolverModelo("bloco/x", {
+    "minecraft:bloco/x": {
+      textures: { all: "block/x" },
+      elements: [
+        {
+          from: [4, 2, 4],
+          to: [12, 10, 12],
+          faces: Object.fromEntries(
+            ["down", "up", "north", "south", "west", "east"].map((face) => [face, { texture: "#all" }]),
+          ),
+        },
+      ],
+    },
+  });
+  assert.deepEqual(caixaDoModelo(modelo), { min: [4, 2, 4], max: [12, 10, 12] });
+});
+
+test("a caixa do sprite sai da máscara (a área desenhada, não a imagem)", () => {
+  assert.deepEqual(caixaDoModelo(sprite(), mascara), { min: [1, 1, -0.5], max: [3, 3, 0.5] });
+  assert.deepEqual(caixaDoModelo(sprite()), { min: [0, 0, -0.5], max: [16, 16, 0.5] });
+});
+
+test("a empunhadura de uma ferramenta é a base do desenho", () => {
+  const { ponto } = pontoDeEmpunhadura("diamond_sword", sprite(), mascara);
+  assert.deepEqual(ponto, [2, 1, 0]);
+  const machado = pontoDeEmpunhadura("minecraft:item/iron_axe", sprite(), mascara);
+  assert.deepEqual(machado.ponto, [2, 1, 0]);
+});
+
+test("o que se segura pelo meio ancora no centro", () => {
+  const arco = pontoDeEmpunhadura("bow", sprite(), mascara);
+  assert.deepEqual(arco.ponto, [2, 2, 0]);
+  const tridente = pontoDeEmpunhadura("minecraft:item/trident", sprite(), mascara);
+  assert.deepEqual(tridente.ponto, [2, 2, 0]);
 });
 
 test("a extrusão gera frente, costas e só as laterais expostas", () => {

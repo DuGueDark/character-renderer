@@ -275,6 +275,19 @@
           </div>
         </section>
         <section class="cartao">
+          <h2>Camadas</h2>
+          <div class="linha">
+            <label><input type="checkbox" id="camada-personagem" checked /> personagem</label>
+            <label><input type="checkbox" id="camada-cenario" checked /> cenário</label>
+            <label><input type="checkbox" id="camada-item" checked /> item</label>
+            <label><input type="checkbox" id="camada-bloco" checked /> bloco</label>
+            <label><input type="checkbox" id="camada-cosmeticos" checked /> cosméticos</label>
+          </div>
+          <div class="linha">
+            <button id="enquadrar-cena">Enquadrar cena</button>
+          </div>
+        </section>
+        <section class="cartao">
           <h2>Registro</h2>
           <pre id="registro"></pre>
         </section>
@@ -297,6 +310,7 @@
         quadsDoElemento,
         quadsDoModelo,
         extrudarTextura,
+        pontoDeEmpunhadura,
         resolverModelo,
         resolverTextura,
         rotacionarQuads,
@@ -1031,7 +1045,15 @@
             cena.add(malhaDoItemSolto);
           }
           itemSelecionado = { id, largura, altura, opaco, plano: modelo.plano, textura: texturaPrincipal };
-          porId("item-info").textContent = `${id} · ${modelo.plano ? "sprite" : `${modelo.elementos.length} elementos`}${largura ? ` · ${largura}×${altura}` : ""}`;
+          const empunhadura = pontoDeEmpunhadura(
+            id,
+            modelo,
+            largura && altura && opaco ? { largura, altura, opaco } : undefined,
+          );
+          porId("item-info").textContent =
+            `${id} · ${modelo.plano ? "sprite" : `${modelo.elementos.length} elementos`}` +
+            `${largura ? ` · ${largura}×${altura}` : ""}` +
+            ` · empunhadura (${empunhadura.ponto.map((v) => v.toFixed(1)).join(", ")})`;
           window.__itemPronto = id;
           anotar(`item '${id}' carregado`);
         } catch (erro) {
@@ -1540,6 +1562,51 @@
         if (malhaDoItemSolto) malhaDoItemSolto.rotation.y += dt * 1.6;
         if (malhaDoBloco) malhaDoBloco.rotation.y += dt * 0.8;
       };
+
+      /* ── camadas: cada coisa pode ser usada sozinha ────────── */
+      function raizDoPersonagem() {
+        let objeto = cena.getObjectByName("Body");
+        while (objeto && objeto.parent && objeto.parent !== cena) objeto = objeto.parent;
+        return objeto;
+      }
+      const CAMADAS = {
+        personagem: () => raizDoPersonagem(),
+        cenario: () => cena.getObjectByName("DzBotCena"),
+        item: () => malhaDoItemSolto,
+        bloco: () => malhaDoBloco,
+      };
+      for (const [nome, obter] of Object.entries(CAMADAS)) {
+        porId(`camada-${nome}`).addEventListener("change", (evento) => {
+          const objeto = obter();
+          if (objeto) objeto.visible = evento.target.checked;
+        });
+      }
+      porId("camada-cosmeticos").addEventListener("change", (evento) => {
+        for (const grupo of gruposDeCosmeticos.values()) grupo.visible = evento.target.checked;
+      });
+      porId("camada-personagem").addEventListener("change", (evento) => {
+        const nome = cena.getObjectByName("NameTag");
+        if (nome) nome.visible = evento.target.checked;
+      });
+
+      /*
+       * Enquadra a cena de blocos na câmera atual (a câmera é nossa: o
+       * adaptador não monta OrbitControls). Assim dá para ver o diorama
+       * inteiro sem chutar distância.
+       */
+      porId("enquadrar-cena").addEventListener("click", () => {
+        const grupo = cena.getObjectByName("DzBotCena");
+        const camera = handle.character.sceneObjects.camera;
+        if (!grupo || !camera) return;
+        const caixa = new THREE.Box3().setFromObject(grupo);
+        const centro = caixa.getCenter(new THREE.Vector3());
+        const tamanho = caixa.getSize(new THREE.Vector3());
+        const raio = Math.max(tamanho.x, tamanho.y, tamanho.z, 0.5);
+        const distancia = raio / Math.tan((camera.fov * Math.PI) / 360) + raio;
+        camera.position.set(centro.x, centro.y + raio * 0.5, centro.z + distancia);
+        camera.lookAt(centro);
+        anotar(`câmera enquadrada na cena (raio ${raio.toFixed(2)})`);
+      });
 
       /* ── primeira carga de cada aba ─────────────────────────── */
       function atualizarTudo() {

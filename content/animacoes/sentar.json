@@ -1,0 +1,77 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "sentar",
+  "loop": true,
+  "canais": {
+    "body": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": -0.08
+        }
+      ],
+      "posicao": [
+        {
+          "t": 0,
+          "y": -4
+        }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0.05
+        }
+      ]
+    },
+    "leftLeg": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 1.5
+        }
+      ],
+      "posicao": [
+        {
+          "t": 0,
+          "y": -4
+        }
+      ]
+    },
+    "rightLeg": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 1.5
+        }
+      ],
+      "posicao": [
+        {
+          "t": 0,
+          "y": -4
+        }
+      ]
+    },
+    "leftArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0.3,
+          "z": -0.15
+        }
+      ]
+    },
+    "rightArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0.3,
+          "z": 0.15
+        }
+      ]
+    }
+  },
+  "duracao": 1
+}

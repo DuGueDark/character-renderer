@@ -6,45 +6,55 @@
   "canais": {
     "body": {
       "rotacao": [
-        { "t": 0, "z": 0 },
-        { "t": 0.35, "z": -0.5, "easing": "easeIn" },
-        { "t": 0.9, "z": -1.45, "easing": "easeOut" }
+        { "t": 0, "x": 0 },
+        { "t": 0.3, "x": 0.4, "easing": "easeOut" },
+        { "t": 0.9, "x": 1.55, "easing": "easeIn" }
       ],
       "posicao": [
         { "t": 0, "y": 0 },
-        { "t": 0.9, "y": -12, "easing": "easeIn" }
+        { "t": 0.3, "y": -2, "easing": "easeOut" },
+        { "t": 0.9, "y": -8, "easing": "easeIn" }
       ]
     },
     "head": {
       "rotacao": [
         { "t": 0, "x": 0 },
-        { "t": 0.9, "x": 0.5, "easing": "easeOut" }
+        { "t": 0.5, "x": 0.35, "easing": "easeOut" },
+        { "t": 0.9, "x": -0.25, "easing": "easeInOut" }
       ]
     },
     "leftArm": {
       "rotacao": [
-        { "t": 0, "x": 0 },
-        { "t": 0.5, "x": -0.6, "z": -0.5, "easing": "easeOut" },
-        { "t": 0.9, "x": -0.2, "z": -0.9, "easing": "easeIn" }
+        { "t": 0, "x": 0, "z": 0 },
+        { "t": 0.45, "x": -0.4, "z": -0.6, "easing": "easeOut" },
+        { "t": 0.9, "x": -0.1, "z": -1.2, "easing": "easeInOut" }
       ]
     },
     "rightArm": {
       "rotacao": [
-        { "t": 0, "x": 0 },
-        { "t": 0.5, "x": -0.6, "z": 0.5, "easing": "easeOut" },
-        { "t": 0.9, "x": -0.2, "z": 0.9, "easing": "easeIn" }
+        { "t": 0, "x": 0, "z": 0 },
+        { "t": 0.45, "x": -0.4, "z": 0.6, "easing": "easeOut" },
+        { "t": 0.9, "x": -0.1, "z": 1.2, "easing": "easeInOut" }
       ]
     },
     "leftLeg": {
       "rotacao": [
         { "t": 0, "x": 0 },
-        { "t": 0.9, "x": 0.35, "easing": "easeOut" }
+        { "t": 0.9, "x": 1.55, "easing": "easeIn" }
+      ],
+      "posicao": [
+        { "t": 0, "y": 0 },
+        { "t": 0.9, "y": -8, "easing": "easeIn" }
       ]
     },
     "rightLeg": {
       "rotacao": [
         { "t": 0, "x": 0 },
-        { "t": 0.9, "x": -0.2, "easing": "easeOut" }
+        { "t": 0.9, "x": 1.55, "easing": "easeIn" }
+      ],
+      "posicao": [
+        { "t": 0, "y": 0 },
+        { "t": 0.9, "y": -8, "easing": "easeIn" }
       ]
     }
   },

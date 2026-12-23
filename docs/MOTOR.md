@@ -162,6 +162,13 @@ partir do topo, então quem usa UV do jogo (bloco, item, armadura) pede
 | `carregarSchematic(bytes, opcoes?)` | `lerSchematic` + profundidade: troca o volume e malha |
 | `malharCena(opcoes?)` | o volume atual → `malharVolume` → `ponte.malhaDaCena` (entra na cena) |
 | `pintarBloco(x, y, z, nome)` / `lerBloco(...)` | o editor de grade pinta e lê o volume |
+
+O mapa do rig (ossos, pivôs, caixas, eixos e as mãos) é medido e mora em
+`docs/RIG.md` (`node medir-rig.mjs`). O item na mão usa o `display` do modelo e
+a **empunhadura** medida: `pontoDeEmpunhadura(id, modelo, máscara)` devolve o
+ponto onde a mão pega (base do desenho; centro para arco, escudo, tridente,
+maça, vara de pesca, elytra e bundle) e a caixa real do modelo
+(`caixaDoModelo`).
 | `limparCena(tamanho?)` | esvazia o volume e tira o grupo da cena |
 | `salvarCena(id?, camera?)` | o volume atual (e a câmera) em `dzbot.scene` |
 
@@ -178,7 +185,7 @@ importação `.schem`), com o registro de eventos ao lado. Sem os assets do jogo
 `node medir-motor.mjs` mede esse roteiro no Chrome real e falha com qualquer
 erro de console.
 
-O conteúdo próprio em `content/` cresceu junto: 8 animações, 7 cosméticos e
+O conteúdo próprio em `content/` cresceu junto: 14 animações, 7 cosméticos e
 3 cenas.
 
 ## Extensão

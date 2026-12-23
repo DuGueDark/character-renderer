@@ -233,6 +233,129 @@ export function quadsDoModelo(modelo: ModeloResolvido): QuadDaCaixa[] {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
+ * EMPUNHADURA: onde a mão pega cada item
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** A máscara de opacidade de um sprite (para achar a área real do desenho). */
+export interface MascaraDeSprite {
+  largura: number;
+  altura: number;
+  /** `x` da esquerda, `y` do topo (a convenção da imagem). */
+  opaco: (x: number, y: number) => boolean;
+}
+
+/** A caixa que um modelo ocupa, em 1/16 de bloco. */
+export interface CaixaDoModelo {
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
+/** Onde a mão segura e o quanto o modelo ocupa. */
+export interface Empunhadura {
+  /** O ponto da mão, em 1/16 de bloco, no espaço do modelo. */
+  ponto: [number, number, number];
+  caixa: CaixaDoModelo;
+}
+
+/**
+ * As famílias de empunhadura por nome de item.
+ *
+ * `centro` é para o que se segura pelo meio (arco, escudo, tridente); o resto
+ * se segura pela base (o cabo das ferramentas, o fundo de um bloco).
+ */
+export const EMPUNHADURA_CENTRO = [
+  "bow",
+  "crossbow",
+  "trident",
+  "mace",
+  "shield",
+  "fishing_rod",
+  "carrot_on_a_stick",
+  "warped_fungus_on_a_stick",
+  "elytra",
+  "bundle",
+] as const;
+
+/**
+ * A caixa de um modelo.
+ *
+ * Com elementos, é a união dos cantos dos quads (a rotação do elemento já está
+ * neles). Sem elementos é um sprite: a caixa sai da MÁSCARA (a área desenhada,
+ * não a imagem inteira) ou da textura inteira quando não há máscara.
+ */
+export function caixaDoModelo(modelo: ModeloResolvido, mascara?: MascaraDeSprite): CaixaDoModelo {
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  const incluir = (canto: readonly number[]): void => {
+    for (let eixo = 0; eixo < 3; eixo += 1) {
+      min[eixo] = Math.min(min[eixo], canto[eixo]);
+      max[eixo] = Math.max(max[eixo], canto[eixo]);
+    }
+  };
+  for (const quad of quadsDoModelo(modelo)) for (const canto of quad.cantos) incluir(canto);
+  if (Number.isFinite(min[0])) return { min, max };
+
+  if (mascara) {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (let y = 0; y < mascara.altura; y += 1) {
+      for (let x = 0; x < mascara.largura; x += 1) {
+        if (!mascara.opaco(x, y)) continue;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x + 1);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y + 1);
+      }
+    }
+    if (Number.isFinite(x0)) {
+      // A linha 0 da textura é o TOPO; o modelo usa y para cima.
+      return {
+        min: [x0, mascara.altura - y1, -0.5],
+        max: [x1, mascara.altura - y0, 0.5],
+      };
+    }
+  }
+
+  const largura = mascara?.largura ?? 16;
+  const altura = mascara?.altura ?? 16;
+  return { min: [0, 0, -0.5], max: [largura, altura, 0.5] };
+}
+
+/** O nome curto do item (`minecraft:item/diamond_sword` → `diamond_sword`). */
+function nomeCurtoDoItem(id: string): string {
+  const semNamespace = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id;
+  return semNamespace.includes("/") ? semNamespace.slice(semNamespace.lastIndexOf("/") + 1) : semNamespace;
+}
+
+/**
+ * O ponto onde a mão segura o item.
+ *
+ * A família vem do NOME (o que é segurado pelo meio) e o ponto vem da
+ * GEOMETRIA medida: base ou centro da caixa real do modelo. Assim cada item
+ * tem a sua empunhadura sem uma tabela de 1300 linhas.
+ */
+export function pontoDeEmpunhadura(
+  idDoItem: string,
+  modelo: ModeloResolvido,
+  mascara?: MascaraDeSprite,
+): Empunhadura {
+  const caixa = caixaDoModelo(modelo, mascara);
+  const centro: [number, number, number] = [
+    (caixa.min[0] + caixa.max[0]) / 2,
+    (caixa.min[1] + caixa.max[1]) / 2,
+    (caixa.min[2] + caixa.max[2]) / 2,
+  ];
+  const nome = nomeCurtoDoItem(idDoItem);
+  const peloCentro = (EMPUNHADURA_CENTRO as readonly string[]).includes(nome);
+  const ponto: [number, number, number] = peloCentro
+    ? centro
+    : [centro[0], caixa.min[1], centro[2]];
+  return { ponto, caixa };
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
  * EXTRUSÃO DE SPRITE (o item 2D vira camadas 3D)
  * ───────────────────────────────────────────────────────────────────────────── */
 

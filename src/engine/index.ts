@@ -67,11 +67,17 @@ export {
 } from "./cosmetico.js";
 
 export {
+  EMPUNHADURA_CENTRO,
+  caixaDoModelo,
   extrudarTextura,
   lerElemento,
+  pontoDeEmpunhadura,
   quadsDoModelo,
   resolverModelo,
   resolverTextura,
+  type CaixaDoModelo,
+  type Empunhadura,
+  type MascaraDeSprite,
   type ModeloJson,
   type ModeloResolvido,
   type TransformacaoDeDisplay,

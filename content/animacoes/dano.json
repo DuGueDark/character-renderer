@@ -1,0 +1,87 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "dano",
+  "loop": false,
+  "canais": {
+    "body": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0
+        },
+        {
+          "t": 0.08,
+          "x": -0.3,
+          "easing": "easeOut"
+        },
+        {
+          "t": 0.3,
+          "x": 0,
+          "easing": "easeInOut"
+        }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0
+        },
+        {
+          "t": 0.08,
+          "x": -0.25,
+          "z": 0.1,
+          "easing": "easeOut"
+        },
+        {
+          "t": 0.3,
+          "x": 0,
+          "easing": "easeInOut"
+        }
+      ]
+    },
+    "leftArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "z": -0.06
+        },
+        {
+          "t": 0.08,
+          "x": -0.5,
+          "z": -0.5,
+          "easing": "easeOut"
+        },
+        {
+          "t": 0.3,
+          "z": -0.06
+        }
+      ]
+    },
+    "rightArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "z": 0.06
+        },
+        {
+          "t": 0.08,
+          "x": -0.5,
+          "z": 0.5,
+          "easing": "easeOut"
+        },
+        {
+          "t": 0.3,
+          "z": 0.06
+        }
+      ]
+    }
+  },
+  "eventos": [
+    {
+      "t": 0.08,
+      "nome": "dano"
+    }
+  ]
+}

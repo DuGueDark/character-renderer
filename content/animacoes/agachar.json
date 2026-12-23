@@ -1,0 +1,65 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "agachar",
+  "loop": true,
+  "canais": {
+    "body": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0.18
+        }
+      ],
+      "posicao": [
+        {
+          "t": 0,
+          "y": -3
+        }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0.1
+        }
+      ]
+    },
+    "leftLeg": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0.55
+        }
+      ]
+    },
+    "rightLeg": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0.55
+        }
+      ]
+    },
+    "leftArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": -0.25,
+          "z": -0.1
+        }
+      ]
+    },
+    "rightArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": -0.25,
+          "z": 0.1
+        }
+      ]
+    }
+  },
+  "duracao": 1
+}

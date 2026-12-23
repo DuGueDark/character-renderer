@@ -1,0 +1,108 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "voar",
+  "loop": true,
+  "canais": {
+    "body": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 1.15
+        }
+      ],
+      "posicao": [
+        {
+          "t": 0,
+          "y": 2
+        }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": -0.9
+        }
+      ]
+    },
+    "leftArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": -0.1,
+          "z": -1.45
+        },
+        {
+          "t": 0.6,
+          "x": -0.2,
+          "z": -1.55,
+          "easing": "easeInOut"
+        },
+        {
+          "t": 1.2,
+          "x": -0.1,
+          "z": -1.45,
+          "easing": "easeInOut"
+        }
+      ]
+    },
+    "rightArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": -0.1,
+          "z": 1.45
+        },
+        {
+          "t": 0.6,
+          "x": -0.2,
+          "z": 1.55,
+          "easing": "easeInOut"
+        },
+        {
+          "t": 1.2,
+          "x": -0.1,
+          "z": 1.45,
+          "easing": "easeInOut"
+        }
+      ]
+    },
+    "leftLeg": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": -0.18
+        },
+        {
+          "t": 0.6,
+          "x": 0.05,
+          "easing": "easeInOut"
+        },
+        {
+          "t": 1.2,
+          "x": -0.18,
+          "easing": "easeInOut"
+        }
+      ]
+    },
+    "rightLeg": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0.05
+        },
+        {
+          "t": 0.6,
+          "x": -0.18,
+          "easing": "easeInOut"
+        },
+        {
+          "t": 1.2,
+          "x": 0.05,
+          "easing": "easeInOut"
+        }
+      ]
+    }
+  }
+}
