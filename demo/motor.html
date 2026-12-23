@@ -408,6 +408,23 @@
       let girar = () => {};
       let quadrosDesenhados = 0;
       /*
+       * O trabalho de um quadro. O laço do mount é desligado depois do boot e
+       * este é chamado pelo NOSSO laço, com teto de quadros: num navegador
+       * sem aceleração de GPU, desenhar a 60 fps custa um núcleo inteiro.
+       */
+      function aoQuadro(dt) {
+        // Um dt gigante (aba oculta, GC) faz a animação "correr" e varrer
+        // eventos demais de uma vez; o passo é limitado.
+        const passo = Math.min(dt, 0.1);
+        if (motor) {
+          quadro = motor.animacoes.avancar(passo);
+          for (const evento of quadro.eventos) anotar(`evento: ${evento.nome} (camada ${evento.camada})`);
+        }
+        girar(passo);
+        controles?.update();
+        quadrosDesenhados += 1;
+      }
+      /*
        * `controles` nasce DEPOIS do `await handle.ready`, mas o laço de render
        * já pode rodar antes: usar a variável sem o guarda derrubava o laço
        * inteiro no primeiro quadro.
@@ -428,18 +445,7 @@
           anotar(`ERRO no laço: ${erro?.message ?? erro}`);
           console.error("laço", erro);
         },
-        onFrame: (dt) => {
-          // Um dt gigante (aba oculta, GC) faz a animação "correr" e varrer
-          // eventos demais de uma vez; o passo é limitado.
-          const passo = Math.min(dt, 0.1);
-          if (motor) {
-            quadro = motor.animacoes.avancar(passo);
-            for (const evento of quadro.eventos) anotar(`evento: ${evento.nome} (camada ${evento.camada})`);
-          }
-          girar(passo);
-          controles?.update();
-          quadrosDesenhados += 1;
-        },
+        onFrame: aoQuadro,
       });
       await handle.ready;
       anotar("personagem pronto");
@@ -456,6 +462,50 @@
       controles.maxDistance = 24;
       controles.maxPolarAngle = Math.PI * 0.52;
       controles.update();
+
+      /*
+       * O laço passa a ser nosso e ele DORME de verdade quando ninguém está
+       * olhando.
+       *
+       * Num navegador sem aceleração de GPU, desenhar esta cena custa caro por
+       * quadro. Regra: desenha por 6 s depois de qualquer ação e enquanto uma
+       * animação foi pedida (Tocar); fora isso, nenhum quadro (0% de CPU). O
+       * teto é 15 fps enquanto desenha.
+       */
+      handle.stop();
+      const INTERVALO_DE_DESENHO = 1000 / 15;
+      const JANELA_ATIVA = 6000;
+      let desenharAte = performance.now() + JANELA_ATIVA;
+      let animacaoPedida = false;
+      let ultimoQuadro = null;
+      const acordar = () => {
+        desenharAte = performance.now() + JANELA_ATIVA;
+      };
+      for (const evento of ["pointerdown", "pointermove", "keydown", "wheel", "change", "input"]) {
+        document.addEventListener(evento, acordar, { passive: true });
+      }
+      const laco = (agora) => {
+        requestAnimationFrame(laco);
+        if (document.hidden) {
+          ultimoQuadro = agora;
+          return;
+        }
+        if (!animacaoPedida && agora >= desenharAte) {
+          ultimoQuadro = agora;
+          return;
+        }
+        if (ultimoQuadro === null) {
+          ultimoQuadro = agora;
+          return;
+        }
+        const desde = agora - ultimoQuadro;
+        if (desde < INTERVALO_DE_DESENHO) return;
+        const passo = Math.min(desde / 1000, 0.1);
+        ultimoQuadro = agora;
+        aoQuadro(passo);
+        handle.render(passo);
+      };
+      requestAnimationFrame(laco);
       const cena = handle.character.sceneObjects.scene;
       handle.character.setPoseLayer("arquivo", (pose) => aplicarQuadroNaPose(pose, quadro, "somar"));
 
@@ -799,6 +849,8 @@
           modo: "somar",
           velocidade: Number(porId("anim-velocidade").value) || 1,
         });
+        animacaoPedida = true;
+        acordar();
         anotar(`tocando '${animacao.id}' (${animacao.duracao}s)`);
         atualizarStatus();
       }
@@ -816,6 +868,7 @@
         }
       });
       porId("anim-parar").addEventListener("click", () => {
+        animacaoPedida = false;
         motor.animacoes.limpar();
         anotar("animação parada");
         atualizarStatus();
