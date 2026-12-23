@@ -1,0 +1,23 @@
+{
+  "format": "dzbot.cosmetic",
+  "version": 1,
+  "id": "mochila",
+  "nome": "Mochila",
+  "osso": "body",
+  "offset": [
+    0,
+    0,
+    0
+  ],
+  "rotacao": [
+    0,
+    0,
+    0
+  ],
+  "escala": [
+    1,
+    1,
+    1
+  ],
+  "modelo": "mochila.bbmodel"
+}

@@ -7,7 +7,7 @@
  * ignorado. Sem eles, o demo cai nos placeholders gerados em código.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const raiz = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -31,4 +31,21 @@ const padroes = [
   "assets/minecraft/textures/entity/equipment/humanoid_leggings/*",
 ];
 execFileSync("unzip", ["-o", zip, ...padroes, "-d", destino], { stdio: "inherit" });
+
+/*
+ * As listas de itens e blocos: o demo não consegue listar diretório por HTTP,
+ * então a extração deixa um índice pronto.
+ */
+const base = path.join(destino, "assets", "minecraft");
+const listar = (pasta, sufixo) =>
+  readdirSync(path.join(base, pasta))
+    .filter((nome) => nome.endsWith(sufixo))
+    .map((nome) => nome.slice(0, -sufixo.length))
+    .sort();
+writeFileSync(path.join(destino, "lista-itens.json"), JSON.stringify(listar("models/item", ".json")));
+writeFileSync(path.join(destino, "lista-blocos.json"), JSON.stringify(listar("blockstates", ".json")));
+writeFileSync(
+  path.join(destino, "lista-armaduras.json"),
+  JSON.stringify(listar("textures/entity/equipment/humanoid", ".png")),
+);
 console.log(`assets do motor em ${destino}`);

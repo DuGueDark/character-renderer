@@ -5,6 +5,21 @@
  * `./three.js` e o adaptador do personagem continua em `../three/`.
  */
 
+export {
+  ESPACOS_DE_ARMADURA,
+  MotorDeAuthoring,
+  criarMotorDeAuthoring,
+  separarNomeDeBloco,
+  type CenaJson,
+  type CenaMalhada,
+  type ItemNaMao,
+  type ObjetoDaCena,
+  type OpcoesDaMalhaDaCena,
+  type OpcoesDoAuthoring,
+  type OpcoesDoItemNaMao,
+  type PersonagemDeAuthoring,
+} from "./authoring.js";
+
 export { ErroDoMotor, FORMATOS, VERSAO_DOS_FORMATOS } from "./formato.js";
 
 export {
@@ -97,7 +112,12 @@ export {
 
 export { lerSchematic, lerVarints, type SchematicLido } from "./schematic.js";
 
-export { criarPonteDoMotor, type PonteDoMotor, type ThreeDoMotor } from "./three.js";
+export {
+  criarPonteDoMotor,
+  type PonteDoMotor,
+  type TexturaDoMotor,
+  type ThreeDoMotor,
+} from "./three.js";
 
 export {
   blocoEm,

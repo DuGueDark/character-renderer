@@ -170,7 +170,8 @@ test("o pacote content/ carrega inteiro pelo manifesto (conteúdo próprio)", as
     },
   });
   await motor.carregarManifesto("manifesto.json");
-  assert.equal(motor.assets.length, 6);
+  // 3 animações + 2 cosméticos + 1 cena originais, mais o conteúdo novo.
+  assert.equal(motor.assets.length, 18);
 
   const aceno = await motor.obter("animacao", "aceno");
   assert.equal(aceno.id, "aceno");

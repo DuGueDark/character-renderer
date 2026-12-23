@@ -33,12 +33,17 @@ interface ObjetoPort {
   remove(...objetos: ObjetoPort[]): void;
 }
 
-interface TexturaPort {
+export interface TexturaPort {
   needsUpdate?: boolean;
   magFilter?: number;
   minFilter?: number;
+  /** As texturas do Minecraft contam o v a partir do topo (false). */
+  flipY?: boolean;
   dispose?(): void;
 }
+
+/** A textura que a ponte entrega (o subconjunto de `THREE.Texture` que usamos). */
+export type TexturaDoMotor = TexturaPort;
 
 interface GeometriaPort {
   setAttribute(nome: string, atributo: unknown): void;
@@ -136,7 +141,14 @@ function porTextura(quads: QuadDaCaixa[]): Map<string, QuadDaCaixa[]> {
 
 export interface PonteDoMotor {
   texturaDeCanvas(canvas: unknown): TexturaPort;
-  texturaDeUrl(url: string): Promise<TexturaPort>;
+  /**
+   * Carrega uma textura de uma URL.
+   *
+   * `flipY` desliga a inversão vertical do carregador padrão: as texturas do
+   * Minecraft contam o v a partir do TOPO, então quem usa UV do jogo (blocos,
+   * itens, armaduras) precisa de `flipY: false`. O padrão é o do Three (true).
+   */
+  texturaDeUrl(url: string, opcoes?: { flipY?: boolean }): Promise<TexturaPort>;
   /** Um grupo com uma malha por textura (as texturas vêm por chave). */
   malhaDeQuads(
     quads: QuadDaCaixa[],
@@ -183,7 +195,7 @@ export function criarPonteDoMotor(three: unknown): PonteDoMotor {
       return textura;
     },
 
-    texturaDeUrl(url): Promise<TexturaPort> {
+    texturaDeUrl(url, opcoes = {}): Promise<TexturaPort> {
       const Loader = exigir(runtime.TextureLoader, "TextureLoader");
       return new Promise((resolver, rejeitar) => {
         new Loader().load(
@@ -193,6 +205,7 @@ export function criarPonteDoMotor(three: unknown): PonteDoMotor {
               textura.magFilter = runtime.NearestFilter;
               textura.minFilter = runtime.NearestFilter;
             }
+            if (opcoes.flipY !== undefined) textura.flipY = opcoes.flipY;
             textura.needsUpdate = true;
             resolver(textura);
           },

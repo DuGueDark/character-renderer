@@ -1,0 +1,53 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "correr",
+  "loop": true,
+  "canais": {
+    "leftLeg": {
+      "rotacao": [
+        { "t": 0, "x": -0.9 },
+        { "t": 0.25, "x": 0.9, "easing": "easeInOut" },
+        { "t": 0.5, "x": -0.9, "easing": "easeInOut" }
+      ]
+    },
+    "rightLeg": {
+      "rotacao": [
+        { "t": 0, "x": 0.9 },
+        { "t": 0.25, "x": -0.9, "easing": "easeInOut" },
+        { "t": 0.5, "x": 0.9, "easing": "easeInOut" }
+      ]
+    },
+    "leftArm": {
+      "rotacao": [
+        { "t": 0, "x": 0.9, "z": -0.15 },
+        { "t": 0.25, "x": -0.9, "z": -0.15, "easing": "easeInOut" },
+        { "t": 0.5, "x": 0.9, "z": -0.15, "easing": "easeInOut" }
+      ]
+    },
+    "rightArm": {
+      "rotacao": [
+        { "t": 0, "x": -0.9, "z": 0.15 },
+        { "t": 0.25, "x": 0.9, "z": 0.15, "easing": "easeInOut" },
+        { "t": 0.5, "x": -0.9, "z": 0.15, "easing": "easeInOut" }
+      ]
+    },
+    "body": {
+      "rotacao": [{ "t": 0, "x": 0.25 }],
+      "posicao": [
+        { "t": 0, "y": 0 },
+        { "t": 0.125, "y": 0.8, "easing": "easeOut" },
+        { "t": 0.25, "y": 0, "easing": "easeIn" },
+        { "t": 0.375, "y": 0.8, "easing": "easeOut" },
+        { "t": 0.5, "y": 0, "easing": "easeIn" }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        { "t": 0, "x": -0.2 },
+        { "t": 0.25, "x": -0.28, "easing": "easeInOut" },
+        { "t": 0.5, "x": -0.2, "easing": "easeInOut" }
+      ]
+    }
+  }
+}

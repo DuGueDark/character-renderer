@@ -1,0 +1,44 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "atacar",
+  "loop": false,
+  "canais": {
+    "rightArm": {
+      "rotacao": [
+        { "t": 0, "x": 0 },
+        { "t": 0.12, "x": -1.5, "z": -0.35, "easing": "easeOut" },
+        { "t": 0.28, "x": 0.7, "z": 0.15, "easing": "easeIn" },
+        { "t": 0.45, "x": 0, "z": 0, "easing": "easeOut" }
+      ]
+    },
+    "leftArm": {
+      "rotacao": [
+        { "t": 0, "x": 0 },
+        { "t": 0.12, "x": 0.4, "easing": "easeOut" },
+        { "t": 0.28, "x": -0.3, "easing": "easeIn" },
+        { "t": 0.45, "x": 0 }
+      ]
+    },
+    "body": {
+      "rotacao": [
+        { "t": 0, "y": 0 },
+        { "t": 0.12, "y": 0.35, "easing": "easeOut" },
+        { "t": 0.28, "y": -0.25, "easing": "easeIn" },
+        { "t": 0.45, "y": 0 }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        { "t": 0, "y": 0 },
+        { "t": 0.12, "y": -0.2, "easing": "easeOut" },
+        { "t": 0.28, "y": 0.15, "easing": "easeIn" },
+        { "t": 0.45, "y": 0 }
+      ]
+    }
+  },
+  "eventos": [
+    { "t": 0.12, "nome": "golpe-preparado" },
+    { "t": 0.28, "nome": "golpe" }
+  ]
+}

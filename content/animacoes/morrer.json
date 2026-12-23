@@ -1,0 +1,52 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "morrer",
+  "loop": false,
+  "canais": {
+    "body": {
+      "rotacao": [
+        { "t": 0, "z": 0 },
+        { "t": 0.35, "z": -0.5, "easing": "easeIn" },
+        { "t": 0.9, "z": -1.45, "easing": "easeOut" }
+      ],
+      "posicao": [
+        { "t": 0, "y": 0 },
+        { "t": 0.9, "y": -12, "easing": "easeIn" }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        { "t": 0, "x": 0 },
+        { "t": 0.9, "x": 0.5, "easing": "easeOut" }
+      ]
+    },
+    "leftArm": {
+      "rotacao": [
+        { "t": 0, "x": 0 },
+        { "t": 0.5, "x": -0.6, "z": -0.5, "easing": "easeOut" },
+        { "t": 0.9, "x": -0.2, "z": -0.9, "easing": "easeIn" }
+      ]
+    },
+    "rightArm": {
+      "rotacao": [
+        { "t": 0, "x": 0 },
+        { "t": 0.5, "x": -0.6, "z": 0.5, "easing": "easeOut" },
+        { "t": 0.9, "x": -0.2, "z": 0.9, "easing": "easeIn" }
+      ]
+    },
+    "leftLeg": {
+      "rotacao": [
+        { "t": 0, "x": 0 },
+        { "t": 0.9, "x": 0.35, "easing": "easeOut" }
+      ]
+    },
+    "rightLeg": {
+      "rotacao": [
+        { "t": 0, "x": 0 },
+        { "t": 0.9, "x": -0.2, "easing": "easeOut" }
+      ]
+    }
+  },
+  "eventos": [{ "t": 0.9, "nome": "caiu" }]
+}

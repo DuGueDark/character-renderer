@@ -238,6 +238,74 @@ export class MinecraftEngine {
     return this.manifesto?.assets ?? [];
   }
 
+  /**
+   * Registra UM asset no manifesto (o caminho de "importar arquivo").
+   *
+   * Diferente de `carregarManifesto`, que repõe a entrada inteira, este método
+   * ACRESCENTA: uma tela de edição salva um asset novo sem perder os que já
+   * estavam carregados. O par tipo+id repetido é recusado pelo mesmo motivo do
+   * manifesto: o cache devolveria o primeiro para sempre e o segundo sumiria.
+   */
+  registrarAsset(asset: AssetDoManifesto): AssetDoManifesto {
+    if (!(TIPOS_DE_ASSET as readonly unknown[]).includes(asset.tipo)) {
+      throw new ErroDoMotor("TIPO_DESCONHECIDO", `tipo ${JSON.stringify(asset.tipo)} não existe`, {
+        assetId: "manifesto",
+        campo: "assets.tipo",
+      });
+    }
+    if (typeof asset.id !== "string" || asset.id.length === 0) {
+      throw new ErroDoMotor("TIPO_INVALIDO", "id do asset precisa ser texto", {
+        assetId: "manifesto",
+        campo: "assets.id",
+      });
+    }
+    if (typeof asset.arquivo !== "string" || asset.arquivo.length === 0) {
+      throw new ErroDoMotor("TIPO_INVALIDO", "arquivo do asset precisa ser texto", {
+        assetId: "manifesto",
+        campo: "assets.arquivo",
+      });
+    }
+    const chave = `${asset.tipo}:${asset.id}`;
+    if (this.entradas.has(chave)) {
+      throw new ErroDoMotor("ASSET_DUPLICADO", `o asset ${chave} já está no manifesto`, {
+        assetId: "manifesto",
+        campo: "assets",
+      });
+    }
+    const definicao: AssetDoManifesto = { tipo: asset.tipo, id: asset.id, arquivo: asset.arquivo };
+    this.entradas.set(chave, definicao);
+    if (!this.manifesto) this.manifesto = { format: "dzbot.manifest", version: 1, assets: [] };
+    this.manifesto.assets.push(definicao);
+    return definicao;
+  }
+
+  /**
+   * Remove um asset do manifesto (e do cache).
+   *
+   * É o par do `registrarAsset`: a tela de edição substitui um asset salvo
+   * removendo e registrando de novo, sem duplicar.
+   */
+  removerAsset(tipo: TipoDeAsset, id: string): boolean {
+    const chave = `${tipo}:${id}`;
+    if (!this.entradas.delete(chave)) return false;
+    this.cache.delete(chave);
+    if (this.manifesto) {
+      this.manifesto.assets = this.manifesto.assets.filter(
+        (asset) => `${asset.tipo}:${asset.id}` !== chave,
+      );
+    }
+    return true;
+  }
+
+  /** O manifesto atual como objeto novo (para exportar/baixar). */
+  exportarManifesto(): Manifesto {
+    return {
+      format: "dzbot.manifest",
+      version: 1,
+      assets: this.assets.map((asset) => ({ ...asset })),
+    };
+  }
+
   tem(tipo: TipoDeAsset, id: string): boolean {
     return this.entradas.has(`${tipo}:${id}`);
   }

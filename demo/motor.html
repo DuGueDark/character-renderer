@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
-    <title>character-renderer · motor de cenas</title>
+    <title>character-renderer · painel de authoring</title>
     <style>
       :root {
         color-scheme: dark;
@@ -15,6 +15,7 @@
         --fraco: #98a2b6;
         --acento: #7c9cff;
         --ok: #4ade80;
+        --erro: #f87171;
         font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
       }
       * { box-sizing: border-box; }
@@ -27,47 +28,84 @@
           var(--fundo);
         color: var(--texto);
       }
-      header { max-width: 1180px; margin: 0 auto; padding: 40px 24px 12px; }
-      h1 { margin: 0 0 8px; font-size: clamp(26px, 4vw, 40px); letter-spacing: -0.03em; }
+      header { max-width: 1280px; margin: 0 auto; padding: 34px 24px 10px; }
+      h1 { margin: 0 0 6px; font-size: clamp(24px, 3.6vw, 36px); letter-spacing: -0.03em; }
       h1 span {
         background: linear-gradient(90deg, var(--acento), #b78cff);
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
       }
-      header p { color: var(--fraco); margin: 0; max-width: 78ch; line-height: 1.5; }
+      header p { color: var(--fraco); margin: 0 0 14px; max-width: 86ch; line-height: 1.5; }
       main {
-        max-width: 1180px;
+        max-width: 1280px;
         margin: 0 auto;
-        padding: 20px 24px 60px;
+        padding: 14px 24px 60px;
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 320px;
+        grid-template-columns: minmax(0, 1fr) 340px;
         gap: 18px;
         align-items: start;
       }
-      @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+      @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
       .cartao {
         background: color-mix(in srgb, var(--cartao) 92%, transparent);
         border: 1px solid var(--borda);
         border-radius: 14px;
-        padding: 16px;
+        padding: 14px;
       }
-      #palco { width: 100%; height: 560px; display: block; border-radius: 10px; background: #0d1017; }
-      aside { display: flex; flex-direction: column; gap: 14px; }
-      h2 { margin: 0 0 10px; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fraco); }
-      .linha { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-      button {
-        font: inherit; font-size: 13px; color: var(--texto); background: #0d1017;
-        border: 1px solid var(--borda); border-radius: 8px; padding: 7px 11px; cursor: pointer;
+      .cartao + .cartao { margin-top: 14px; }
+      #palco { width: 100%; height: 520px; display: block; border-radius: 10px; background: #0d1017; }
+      aside { display: flex; flex-direction: column; }
+      h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--fraco); }
+      .linha { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+      button, .botao {
+        font: inherit; font-size: 12.5px; color: var(--texto); background: #0d1017;
+        border: 1px solid var(--borda); border-radius: 8px; padding: 6px 10px; cursor: pointer;
+        display: inline-flex; align-items: center; gap: 6px;
       }
-      button:hover { border-color: var(--acento); }
+      button:hover, .botao:hover { border-color: var(--acento); }
       button[aria-pressed="true"] { border-color: var(--acento); color: var(--acento); }
-      label { font-size: 13px; color: var(--texto); display: inline-flex; gap: 6px; align-items: center; }
+      button:disabled { opacity: 0.45; cursor: default; }
+      label { font-size: 12.5px; color: var(--texto); display: inline-flex; gap: 6px; align-items: center; }
+      input[type="number"], input[type="text"], select, textarea {
+        font: inherit; font-size: 12.5px; color: var(--texto); background: #0d1017;
+        border: 1px solid var(--borda); border-radius: 7px; padding: 5px 7px;
+      }
+      input[type="number"] { width: 64px; }
+      input[type="range"] { width: 120px; }
+      textarea {
+        width: 100%; min-height: 190px; resize: vertical; line-height: 1.5;
+        font-family: ui-monospace, Menlo, monospace; font-size: 11.5px;
+      }
       pre {
         margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--fraco);
-        max-height: 220px; overflow: auto; white-space: pre-wrap;
+        max-height: 300px; overflow: auto; white-space: pre-wrap;
       }
       code { color: var(--acento); font-family: ui-monospace, Menlo, monospace; }
+      .abas { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+      .abas button { border-radius: 999px; }
+      .aba[hidden] { display: none; }
+      .colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      @media (max-width: 700px) { .colunas { grid-template-columns: 1fr; } }
+      .campo { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+      .campo > span { font-size: 11px; color: var(--fraco); text-transform: uppercase; letter-spacing: 0.04em; }
+      .lista { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+      .lista button { font-size: 12px; padding: 4px 8px; }
+      .erro { color: var(--erro); font-size: 12px; min-height: 16px; margin: 4px 0 8px; white-space: pre-wrap; }
+      .ok { color: var(--ok); }
+      .fraco { color: var(--fraco); }
+      .selo { font-size: 11px; border: 1px solid var(--borda); border-radius: 999px; padding: 2px 8px; color: var(--fraco); }
+      #grade { width: 100%; max-width: 512px; aspect-ratio: 1; border-radius: 8px; background: #0d1017; cursor: crosshair; touch-action: none; }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--borda); }
+      th { color: var(--fraco); font-weight: 600; }
+      .slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .slot { border: 1px solid var(--borda); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+      .slot img { width: 100%; max-width: 120px; image-rendering: pixelated; align-self: center; background: #0d1017; border-radius: 6px; }
+      .slot strong { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fraco); }
+      .previa { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+      .previa canvas { width: 64px; height: 64px; image-rendering: pixelated; background: #0d1017; border-radius: 6px; border: 1px solid var(--borda); }
+      .importante { color: var(--acento); }
     </style>
     <script type="importmap">
       {
@@ -80,33 +118,160 @@
   </head>
   <body>
     <header>
-      <h1>Motor de cenas <span>Minecraft</span></h1>
+      <h1>Painel de authoring <span>Minecraft</span></h1>
       <p>
-        O personagem vem do <code>mountCharacter</code>; o item 3D, o cosmético
-        (Blockbench), a animação de arquivo e a cena de blocos vêm do motor de
-        assets, tudo carregado de <code>/content/</code> pelo manifesto.
+        O personagem vem do <code>mountCharacter</code>; animações, cosméticos, itens,
+        armaduras, blocos e cenas vêm do motor de assets. Importe arquivos, edite, veja na
+        hora e exporte o manifesto ou a cena.
       </p>
+      <div class="linha">
+        <label class="botao">
+          Importar arquivo
+          <input id="importar" type="file" accept=".json,.bbmodel,.schem,.gz" hidden />
+        </label>
+        <span class="selo" id="status-motor">motor…</span>
+      </div>
     </header>
     <main>
       <section class="cartao">
         <canvas id="palco"></canvas>
+        <div class="abas" style="margin-top: 12px" id="abas">
+          <button class="aba-botao" data-aba="animacoes" aria-pressed="true">Animações</button>
+          <button class="aba-botao" data-aba="cosmeticos" aria-pressed="false">Cosméticos</button>
+          <button class="aba-botao" data-aba="itens" aria-pressed="false">Itens</button>
+          <button class="aba-botao" data-aba="armaduras" aria-pressed="false">Armaduras</button>
+          <button class="aba-botao" data-aba="blocos" aria-pressed="false">Blocos</button>
+          <button class="aba-botao" data-aba="cena" aria-pressed="false">Cena</button>
+        </div>
+
+        <section class="aba" id="aba-animacoes">
+          <h2>Animações do manifesto</h2>
+          <div class="lista" id="lista-animacoes"></div>
+          <div class="linha">
+            <button id="anim-nova">Nova</button>
+            <button id="anim-tocar">Tocar</button>
+            <button id="anim-parar">Parar</button>
+            <label><input type="checkbox" id="anim-loop" checked /> loop</label>
+            <label>velocidade <input type="range" id="anim-velocidade" min="0.25" max="2" step="0.25" value="1" /></label>
+          </div>
+          <textarea id="anim-editor" spellcheck="false" aria-label="JSON da animação"></textarea>
+          <div class="erro" id="anim-erro"></div>
+          <div class="linha">
+            <button id="anim-aplicar">Aplicar</button>
+            <button id="anim-salvar">Salvar no manifesto</button>
+          </div>
+          <table>
+            <thead><tr><th>canal</th><th>t</th><th>easing</th></tr></thead>
+            <tbody id="anim-chaves"></tbody>
+          </table>
+        </section>
+
+        <section class="aba" id="aba-cosmeticos" hidden>
+          <h2>Cosméticos do manifesto</h2>
+          <div class="lista" id="lista-cosmeticos"></div>
+          <div class="colunas">
+            <div>
+              <div class="campo"><span>id</span><input type="text" id="cos-id" value="novo" /></div>
+              <div class="campo"><span>modelo (.bbmodel)</span><input type="file" id="cos-modelo" accept=".bbmodel,.json" /></div>
+              <div class="campo"><span>textura (PNG, opcional)</span><input type="file" id="cos-textura" accept="image/*" /></div>
+              <div class="campo">
+                <span>osso</span>
+                <select id="cos-osso">
+                  <option value="head">head</option>
+                  <option value="body">body</option>
+                  <option value="back">back</option>
+                  <option value="leftArm">leftArm</option>
+                  <option value="rightArm">rightArm</option>
+                  <option value="leftLeg">leftLeg</option>
+                  <option value="rightLeg">rightLeg</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <div class="campo"><span>offset (1/16)</span>
+                <div class="linha">
+                  <input type="number" id="cos-ox" value="0" />
+                  <input type="number" id="cos-oy" value="0" />
+                  <input type="number" id="cos-oz" value="0" />
+                </div>
+              </div>
+              <div class="campo"><span>rotação (graus)</span>
+                <div class="linha">
+                  <input type="number" id="cos-rx" value="0" />
+                  <input type="number" id="cos-ry" value="0" />
+                  <input type="number" id="cos-rz" value="0" />
+                </div>
+              </div>
+              <div class="campo"><span>escala</span><input type="number" id="cos-escala" value="1" step="0.1" /></div>
+              <div class="linha"><button id="cos-salvar">Salvar no manifesto</button><button id="cos-remover">Remover</button></div>
+            </div>
+          </div>
+          <div class="erro" id="cos-erro"></div>
+        </section>
+
+        <section class="aba" id="aba-itens" hidden>
+          <h2>Item real do Minecraft</h2>
+          <div class="linha">
+            <label>item
+              <select id="item-selecao"></select>
+            </label>
+          </div>
+          <div class="previa">
+            <canvas id="item-icone" width="64" height="64"></canvas>
+            <span class="fraco" id="item-info">escolha um item</span>
+          </div>
+          <div class="linha">
+            <button id="item-equipar-dir">Equipar na mão direita</button>
+            <button id="item-equipar-esq">Equipar na mão esquerda</button>
+            <button id="item-limpar">Tirar</button>
+          </div>
+          <div class="erro" id="item-erro"></div>
+        </section>
+
+        <section class="aba" id="aba-armaduras" hidden>
+          <h2>Armaduras do pack</h2>
+          <div class="slots" id="armaduras"></div>
+          <div class="linha" style="margin-top: 10px">
+            <button id="armadura-remover">Remover tudo</button>
+          </div>
+          <div class="erro" id="armadura-erro"></div>
+        </section>
+
+        <section class="aba" id="aba-blocos" hidden>
+          <h2>Bloco real do Minecraft</h2>
+          <div class="linha">
+            <label>bloco <select id="bloco-selecao"></select></label>
+            <button id="bloco-adicionar">Adicionar à cena</button>
+          </div>
+          <div class="previa">
+            <canvas id="bloco-icone" width="64" height="64"></canvas>
+            <span class="fraco" id="bloco-info">escolha um bloco</span>
+          </div>
+          <div class="erro" id="bloco-erro"></div>
+        </section>
+
+        <section class="aba" id="aba-cena" hidden>
+          <h2>Cena editável</h2>
+          <div class="linha">
+            <label>camada Y <input type="range" id="cena-y" min="0" max="7" value="0" /></label>
+            <label>pincel <select id="cena-bloco"></select></label>
+            <button id="cena-aplicar">Aplicar na cena 3D</button>
+            <button id="cena-limpar">Limpar</button>
+            <label class="botao">Carregar .schem<input id="importar-schem" type="file" accept=".schem,.gz" hidden /></label>
+          </div>
+          <canvas id="grade" width="512" height="512"></canvas>
+          <p class="fraco" id="cena-info" style="font-size: 12px"></p>
+          <div class="erro" id="cena-erro"></div>
+        </section>
       </section>
+
       <aside>
         <section class="cartao">
-          <h2>Animação (arquivo)</h2>
-          <div class="linha" id="animacoes">
-            <button data-animacao="aceno" aria-pressed="true">aceno</button>
-            <button data-animacao="danca" aria-pressed="false">dança</button>
-            <button data-animacao="idle" aria-pressed="false">idle</button>
-            <button id="sem-animacao">nenhuma</button>
-          </div>
-        </section>
-        <section class="cartao">
-          <h2>Peças</h2>
-          <div class="linha">
-            <label><input type="checkbox" id="chapeu" checked /> chapéu</label>
-            <label><input type="checkbox" id="asas" checked /> asas</label>
-            <label><input type="checkbox" id="cena" checked /> cena</label>
+          <h2>Status</h2>
+          <div id="status" class="fraco" style="font-size: 12px; line-height: 1.7"></div>
+          <div class="linha" style="margin-top: 10px">
+            <button id="exportar-manifesto">Exportar manifesto</button>
+            <button id="exportar-cena">Exportar cena</button>
           </div>
         </section>
         <section class="cartao">
@@ -123,32 +288,71 @@
       import {
         aplicarQuadroNaPose,
         criarMinecraftEngine,
-        criarPonteDoMotor,
+        criarMotorDeAuthoring,
+        criarPacoteDeAssets,
+        lerAnimacao,
+        lerCena,
         malharVolume,
         mountCharacter,
         quadsDoElemento,
         quadsDoModelo,
+        extrudarTextura,
         resolverModelo,
+        resolverTextura,
+        rotacionarQuads,
+        separarNomeDeBloco,
       } from "/dist/browser/character-renderer.module.js";
 
+      /* ── utilidades da página ─────────────────────────────────────── */
       const registro = document.getElementById("registro");
+      const linhas = [];
       const anotar = (mensagem) => {
-        registro.textContent += `${mensagem}\n`;
+        linhas.push(mensagem);
+        if (linhas.length > 300) linhas.shift();
+        registro.textContent = linhas.join("\n");
         registro.scrollTop = registro.scrollHeight;
       };
-
-      /* ── leitura dos arquivos: o motor só pede caminhos, o host lê ─── */
-      const lerArquivo = async (caminho) => {
-        const resposta = await fetch(caminho);
-        if (!resposta.ok) throw new Error(`HTTP ${resposta.status} em ${caminho}`);
-        return caminho.endsWith(".json")
-          ? resposta.json()
-          : new Uint8Array(await resposta.arrayBuffer());
+      const falhou = (onde, erro) => {
+        anotar(`ERRO em ${onde}: ${erro?.message ?? erro}`);
+        console.error(onde, erro);
       };
+      window.addEventListener("unhandledrejection", (evento) => falhou("promessa", evento.reason));
+      window.addEventListener("error", (evento) => falhou("página", evento.error ?? evento.message));
 
-      const palco = document.getElementById("palco");
+      const porId = (id) => document.getElementById(id);
+      const numero = (id) => Number(porId(id).value) || 0;
+      const vetor = (id) => [numero(`${id}-x`), numero(`${id}-y`), numero(`${id}-z`)];
+      const jsonBonito = (valor) => JSON.stringify(valor, null, 2);
+
+      function baixar(nome, json) {
+        window.__ultimaExportacao = json;
+        const texto = typeof json === "string" ? json : jsonBonito(json);
+        const blob = new Blob([texto], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const ancora = document.createElement("a");
+        ancora.href = url;
+        ancora.download = nome;
+        document.body.appendChild(ancora);
+        ancora.click();
+        ancora.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      async function tentarJson(caminho, padrao) {
+        try {
+          const resposta = await fetch(caminho);
+          if (!resposta.ok) return padrao;
+          return await resposta.json();
+        } catch {
+          return padrao;
+        }
+      }
+
+      /* ── palco e personagem ────────────────────────────────────── */
+      const palco = porId("palco");
+      let motor = null;
       let quadro = { ossos: {}, posicoes: {}, eventos: [] };
-      let girarItemSolto = () => {};
+      let girar = () => {};
 
       const handle = mountCharacter({
         canvas: palco,
@@ -160,200 +364,1084 @@
         groundShadow: true,
         nameTag: "DzBot",
         onFrame: (dt) => {
-          quadro = motor.animacoes.avancar(dt);
-          for (const evento of quadro.eventos) anotar(`evento: ${evento.nome} (camada ${evento.camada})`);
-          girarItemSolto(dt);
+          if (motor) {
+            quadro = motor.animacoes.avancar(dt);
+            for (const evento of quadro.eventos) anotar(`evento: ${evento.nome} (camada ${evento.camada})`);
+          }
+          girar(dt);
         },
       });
       await handle.ready;
       anotar("personagem pronto");
+      const cena = handle.character.sceneObjects.scene;
+      handle.character.setPoseLayer("arquivo", (pose) => aplicarQuadroNaPose(pose, quadro, "somar"));
 
-      /* ── o motor: manifesto e assets ──────────────────────────────── */
-      const motor = criarMinecraftEngine({ three: THREE, base: "/content/", lerArquivo });
+      /* ── arquivos importados e leitura ─────────────────────────── */
+      const importados = new Map();
+      const BASE_DO_CONTEUDO = "/content/";
+      const lerArquivo = async (caminho) => {
+        const chave = importados.has(caminho)
+          ? caminho
+          : caminho.startsWith(BASE_DO_CONTEUDO)
+            ? caminho.slice(BASE_DO_CONTEUDO.length)
+            : caminho;
+        if (importados.has(chave)) return importados.get(chave);
+        /*
+         * `builtin/*` são modelos EMBUTIDOS no jogo: não existem como arquivo
+         * no pack, e pedir HTTP por eles só produz um 404 no console (o leitor
+         * já trata a ausência como "modelo embutido").
+         */
+        if (caminho.includes("/models/builtin/")) return null;
+        const resposta = await fetch(caminho);
+        if (!resposta.ok) throw new Error(`HTTP ${resposta.status} em ${caminho}`);
+        const tipo = resposta.headers.get("content-type") ?? "";
+        if (tipo.includes("json") || caminho.endsWith(".json") || caminho.endsWith(".bbmodel")) {
+          return resposta.json();
+        }
+        return new Uint8Array(await resposta.arrayBuffer());
+      };
+
+      /* ── resource pack do jogo (dev-assets, fora do git) ──────── */
+      const RAIZ_DO_PACK = "/dev-assets/motor";
+      const listaItens = await tentarJson(`${RAIZ_DO_PACK}/lista-itens.json`, []);
+      const listaBlocos = await tentarJson(`${RAIZ_DO_PACK}/lista-blocos.json`, []);
+      const listaArmaduras = (await tentarJson(`${RAIZ_DO_PACK}/lista-armaduras.json`, [])).filter(
+        (nome) => !nome.endsWith("_overlay"),
+      );
+      const temPack = listaItens.length > 0;
+      const pacote = temPack
+        ? criarPacoteDeAssets({
+            raiz: `${RAIZ_DO_PACK}/assets/minecraft`,
+            lerArquivo,
+          })
+        : undefined;
+
+      /* ── o motor de authoring ─────────────────────────────────── */
+      motor = criarMotorDeAuthoring({
+        three: THREE,
+        base: BASE_DO_CONTEUDO,
+        lerArquivo,
+        ...(pacote ? { pacote } : {}),
+        personagem: {
+          cena,
+          osso: (nome) => cena.getObjectByName(nome) ?? null,
+          setArmor: (armadura) => handle.setArmor(armadura),
+          setHeldItem: (textura) => handle.setHeldItem(textura),
+        },
+      });
       await motor.carregarManifesto("manifesto.json");
       anotar(`manifesto: ${motor.assets.length} assets`);
+      if (temPack) {
+        anotar(`pack do jogo: ${listaItens.length} itens, ${listaBlocos.length} blocos, ${listaArmaduras.length} armaduras`);
+      } else {
+        anotar("sem dev-assets: itens/blocos/armaduras usam placeholders gerados");
+      }
+      const ponte = motor.ponte;
 
-      const ponte = criarPonteDoMotor(THREE);
-      const cena = handle.character.sceneObjects.scene;
-
-      /* ── animação de arquivo como camada de pose ─────────────────── */
-      motor.animacoes.tocar(await motor.obter("animacao", "aceno"), { modo: "somar" });
-      handle.character.setPoseLayer("arquivo", (pose) => aplicarQuadroNaPose(pose, quadro, "somar"));
-      anotar("animação 'aceno' tocando");
-
-      document.querySelectorAll("[data-animacao]").forEach((botao) => {
-        botao.addEventListener("click", async () => {
-          const id = botao.dataset.animacao;
-          motor.animacoes.limpar();
-          motor.animacoes.tocar(await motor.obter("animacao", id), { modo: "somar" });
-          document.querySelectorAll("[data-animacao]").forEach((outro) => {
-            outro.setAttribute("aria-pressed", String(outro === botao));
-          });
-          anotar(`animação '${id}' tocando`);
-        });
-      });
-      document.getElementById("sem-animacao").addEventListener("click", () => {
-        motor.animacoes.limpar();
-        document.querySelectorAll("[data-animacao]").forEach((outro) => {
-          outro.setAttribute("aria-pressed", "false");
-        });
-        anotar("animação parada");
-      });
-
-      /* ── cosméticos (Blockbench) presos aos ossos ────────────────── */
-      const texturaDoChapeu = ponte.texturaDeCanvas(
-        (() => {
-          const canvas = document.createElement("canvas");
-          canvas.width = 16;
-          canvas.height = 16;
-          const g = canvas.getContext("2d");
-          g.fillStyle = "#2b2f3a";
-          g.fillRect(0, 0, 16, 16);
-          g.fillStyle = "#3d4452";
-          g.fillRect(0, 0, 16, 4);
-          g.fillStyle = "#c9a227";
-          g.fillRect(0, 5, 16, 2);
-          return canvas;
-        })(),
-      );
-      const texturaDasAsas = ponte.texturaDeCanvas(
-        (() => {
-          const canvas = document.createElement("canvas");
-          canvas.width = 16;
-          canvas.height = 16;
-          const g = canvas.getContext("2d");
-          g.fillStyle = "#8ea2ff";
-          g.fillRect(0, 0, 16, 16);
-          g.fillStyle = "#c7d2ff";
-          for (let i = 0; i < 16; i += 4) g.fillRect(i, 0, 2, 16);
-          return canvas;
-        })(),
-      );
-
-      const chapeu = await motor.obter("cosmetico", "chapeu");
-      const grupoDoChapeu = ponte.cosmeticoNoOsso(
-        cena.getObjectByName("Head"),
-        chapeu,
-        [texturaDoChapeu],
-      );
-      anotar(`cosmético '${chapeu.nome}': ${chapeu.elementos.length} caixas no osso ${chapeu.osso}`);
-
-      const asas = await motor.obter("cosmetico", "asas");
-      const grupoDasAsas = ponte.cosmeticoNoOsso(
-        cena.getObjectByName("Body"),
-        asas,
-        [texturaDasAsas],
-      );
-      anotar(`cosmético '${asas.nome}': ${asas.elementos.length} caixas no osso ${asas.osso}`);
-
-      document.getElementById("chapeu").addEventListener("change", (evento) => {
-        grupoDoChapeu.visible = evento.target.checked;
-      });
-      document.getElementById("asas").addEventListener("change", (evento) => {
-        grupoDasAsas.visible = evento.target.checked;
-      });
-
-      /* ── item 3D: modelo em JSON + textura, na mão e solto ───────── */
-      const cubo = (de, ate, textura, uv) => ({
-        from: de,
-        to: ate,
-        faces: Object.fromEntries(
-          ["down", "up", "north", "south", "west", "east"].map((face) => [
-            face,
-            { texture: `#${textura}`, uv },
-          ]),
-        ),
-      });
-      const modeloDaEspada = {
-        textures: { layer0: "item/espada" },
-        elements: [
-          cubo([7, 2, 7.5], [9, 12, 8.5], "layer0", [7, 2, 9, 12]),
-          cubo([6, 1, 7.5], [10, 2, 8.5], "layer0", [6, 1, 10, 2]),
-          cubo([7.5, 0, 7.5], [8.5, 1, 8.5], "layer0", [7, 0, 8, 1]),
-        ],
-      };
-      const espada = resolverModelo("item/espada", { "minecraft:item/espada": modeloDaEspada });
-      const quadsDaEspada = quadsDoModelo(espada);
-      const texturaDaEspada = ponte.texturaDeCanvas(
-        (() => {
-          const canvas = document.createElement("canvas");
-          canvas.width = 16;
-          canvas.height = 16;
-          const g = canvas.getContext("2d");
-          g.fillStyle = "#9ad7ff";
-          g.fillRect(7, 2, 2, 10);
-          g.fillStyle = "#c9a227";
-          g.fillRect(6, 1, 4, 1);
-          g.fillStyle = "#5b4a1f";
-          g.fillRect(7, 0, 2, 1);
-          return canvas;
-        })(),
-      );
-      const texturasDaEspada = { "#layer0": texturaDaEspada };
-
-      const espadaNaMao = ponte.malhaDeQuads(quadsDaEspada, texturasDaEspada, { nome: "EspadaNaMao" });
-      espadaNaMao.position.set(0.05, -0.62, -0.25);
-      espadaNaMao.rotation.set(-0.35, 0, 0.35);
-      espadaNaMao.scale.set(0.7, 0.7, 0.7);
-      cena.getObjectByName("Right_Arm").add(espadaNaMao);
-
-      const espadaSolta = ponte.malhaDeQuads(quadsDaEspada, texturasDaEspada, { nome: "EspadaSolta" });
-      espadaSolta.position.set(1.15, 1.15, 0.2);
-      espadaSolta.scale.set(0.8, 0.8, 0.8);
-      cena.add(espadaSolta);
-      girarItemSolto = (dt) => {
-        espadaSolta.rotation.y += dt * 1.6;
-      };
-      anotar(`item 3D: ${quadsDaEspada.length} quads`);
-
-      /* ── cena de blocos do arquivo ──────────────────────────────── */
-      const cenaDoArquivo = await motor.obter("cena", "exemplo");
-      const volume = cenaDoArquivo.volume;
-      const texturasDosBlocos = {};
-      const quadsPorBloco = new Map();
-      const cores = {
-        "minecraft:stone": "#7d7d7d",
-        "minecraft:grass_block": "#5aa02c",
-        "minecraft:dirt": "#7a5433",
-        "minecraft:oak_log": "#6e512f",
-      };
-      for (let indice = 1; indice < volume.paleta.length; indice += 1) {
-        const nome = volume.paleta[indice];
-        const cor = cores[nome] ?? "#888888";
+      /* ── texturas de reserva (cor por nome) ────────────────────── */
+      function matiz(nome) {
+        let hash = 0;
+        for (let i = 0; i < nome.length; i += 1) hash = (hash * 31 + nome.charCodeAt(i)) >>> 0;
+        return hash % 360;
+      }
+      function canvasDaCor(nome) {
         const canvas = document.createElement("canvas");
         canvas.width = 16;
         canvas.height = 16;
         const g = canvas.getContext("2d");
-        g.fillStyle = cor;
+        g.fillStyle = `hsl(${matiz(nome)} 45% 45%)`;
         g.fillRect(0, 0, 16, 16);
-        g.fillStyle = "rgba(0,0,0,0.18)";
-        for (let y = 0; y < 16; y += 4) for (let x = (y / 4) % 2 === 0 ? 0 : 2; x < 16; x += 4) g.fillRect(x, y, 2, 2);
-        texturasDosBlocos[nome] = ponte.texturaDeCanvas(canvas);
-        quadsPorBloco.set(
-          indice,
-          quadsDoElemento({
-            de: [0, 0, 0],
-            ate: [16, 16, 16],
-            faces: Object.fromEntries(
-              ["down", "up", "north", "south", "west", "east"].map((face) => [
-                face,
-                { textura: nome, cullface: face },
-              ]),
-            ),
-          }),
-        );
+        g.fillStyle = `hsl(${matiz(nome)} 45% 34%)`;
+        for (let y = 0; y < 16; y += 4) {
+          for (let x = (y / 4) % 2 === 0 ? 0 : 2; x < 16; x += 4) g.fillRect(x, y, 2, 2);
+        }
+        return canvas;
       }
-      const malha = malharVolume(volume, (indice) => quadsPorBloco.get(indice) ?? []);
-      const grupoDaCena = ponte.malhaDaCena(malha, texturasDosBlocos);
-      // O chão da cena fica na altura dos pés: a grama (y=2) tem o topo em 3.
-      grupoDaCena.position.set(-volume.tamanho[0] / 2, -3, -volume.tamanho[2] / 2);
-      cena.add(grupoDaCena);
+      const texturaDeCor = (nome) => ponte.texturaDeCanvas(canvasDaCor(nome));
+
+      // Cores legíveis para os blocos comuns; o resto sai do hash do nome.
+      const CORES_CONHECIDAS = {
+        "minecraft:stone": "#7d7d7d",
+        "minecraft:cobblestone": "#6e6e6e",
+        "minecraft:oak_planks": "#b8945f",
+        "minecraft:oak_log": "#6b4f2a",
+        "minecraft:grass_block": "#5aa02c",
+        "minecraft:dirt": "#7a5433",
+        "minecraft:glass": "#9fd3e8",
+        "minecraft:stone_bricks": "#7a7a7a",
+        "minecraft:oak_door": "#a07840",
+        "minecraft:torch": "#e8c34a",
+        "minecraft:diamond_block": "#5fe0d0",
+        "minecraft:iron_block": "#d8d8d8",
+      };
+      const corDoBloco = (nome) => CORES_CONHECIDAS[nome] ?? `hsl(${matiz(nome)} 55% 48%)`;
+
+      const cuboPlaceholder = (textura) =>
+        quadsDoElemento({
+          de: [0, 0, 0],
+          ate: [16, 16, 16],
+          faces: Object.fromEntries(
+            ["down", "up", "north", "south", "west", "east"].map((face) => [
+              face,
+              { textura, cullface: face },
+            ]),
+          ),
+        });
+
+      async function malharCenaComFallback(opcoes = {}) {
+        const comuns = { texturaDeReserva: (chave) => texturaDeCor(chave), ...opcoes };
+        if (!temPack) {
+          comuns.quadsDoBloco = (nome) => cuboPlaceholder(nome);
+          comuns.texturaDe = (chave) => texturaDeCor(chave);
+        }
+        return motor.malharCena(comuns);
+      }
+
+      /*
+       * A cena é um diorama atrás do personagem, com o TOPO na altura dos pés:
+       * deslocar em z evita que o piso entre a câmera e as pernas.
+       */
+      const posicaoDaCena = (volume) => [
+        -volume.tamanho[0] / 2,
+        -volume.tamanho[1],
+        -volume.tamanho[2] / 2 - 0.8,
+      ];
+
+      /* ── cena inicial (do conteúdo) ───────────────────────────── */
+      const cenaInicial = await motor.obter("cena", "exemplo");
+      motor.definirVolumeDaCena(cenaInicial.volume);
+      await malharCenaComFallback({ posicao: posicaoDaCena(cenaInicial.volume) });
       anotar(
-        `cena '${cenaDoArquivo.id}': ${volume.tamanho.join("×")} blocos, ${malha.totalDeQuads} quads (${malha.facesCortadas} faces cortadas)`,
+        `cena '${cenaInicial.id}': ${cenaInicial.volume.tamanho.join("×")} blocos na tela`,
       );
-      document.getElementById("cena").addEventListener("change", (evento) => {
-        grupoDaCena.visible = evento.target.checked;
+
+      /* ── status ───────────────────────────────────────────────── */
+      function atualizarStatus() {
+        const tocando = motor.animacoes.quantidade;
+        porId("status").innerHTML = [
+          `assets: <strong>${motor.assets.length}</strong>`,
+          `pack: <strong>${temPack ? "sim" : "placeholder"}</strong>`,
+          `cenário: <strong>${motor.volumeDaCena.tamanho.join("×")}</strong>`,
+          `animações tocando: <strong>${tocando}</strong>`,
+          `cosméticos equipados: <strong>${gruposDeCosmeticos.size}</strong>`,
+        ].join("<br>");
+        porId("status-motor").textContent = `${motor.assets.length} assets · ${temPack ? "pack real" : "placeholder"}`;
+      }
+
+      /* ── abas ─────────────────────────────────────────────────── */
+      function mostrarAba(nome) {
+        for (const botao of document.querySelectorAll(".aba-botao")) {
+          botao.setAttribute("aria-pressed", String(botao.dataset.aba === nome));
+        }
+        for (const secao of document.querySelectorAll(".aba")) {
+          secao.hidden = secao.id !== `aba-${nome}`;
+        }
+      }
+      for (const botao of document.querySelectorAll(".aba-botao")) {
+        botao.addEventListener("click", () => mostrarAba(botao.dataset.aba));
+      }
+
+      /* ── animações ───────────────────────────────────────────── */
+      let animacaoEditada = null;
+      let animacaoAtual = null;
+
+      function atualizarListaDeAnimacoes() {
+        const lista = porId("lista-animacoes");
+        lista.innerHTML = "";
+        for (const asset of motor.assets.filter((entrada) => entrada.tipo === "animacao")) {
+          const botao = document.createElement("button");
+          botao.textContent = asset.id;
+          botao.dataset.animacao = asset.id;
+          botao.setAttribute("aria-pressed", String(asset.id === animacaoAtual));
+          botao.addEventListener("click", () => abrirAnimacao(asset).catch((erro) => falhou("animação", erro)));
+          lista.appendChild(botao);
+        }
+      }
+
+      function desenharChaves() {
+        const corpo = porId("anim-chaves");
+        corpo.innerHTML = "";
+        if (!animacaoEditada) return;
+        for (const [osso, canal] of Object.entries(animacaoEditada.canais ?? {})) {
+          for (const pista of ["rotacao", "posicao"]) {
+            const chaves = canal?.[pista];
+            if (!Array.isArray(chaves)) continue;
+            chaves.forEach((chave, indice) => {
+              const linha = document.createElement("tr");
+              const celulaCanal = document.createElement("td");
+              celulaCanal.textContent = `${osso} · ${pista}`;
+              const celulaT = document.createElement("td");
+              celulaT.textContent = String(chave.t ?? 0);
+              const celulaEasing = document.createElement("td");
+              const selecao = document.createElement("select");
+              for (const easing of ["linear", "step", "easeIn", "easeOut", "easeInOut"]) {
+                const opcao = document.createElement("option");
+                opcao.value = easing;
+                opcao.textContent = easing;
+                opcao.selected = (chave.easing ?? "linear") === easing;
+                selecao.appendChild(opcao);
+              }
+              selecao.addEventListener("change", () => {
+                chave.easing = selecao.value;
+                porId("anim-editor").value = jsonBonito(animacaoEditada);
+              });
+              celulaEasing.appendChild(selecao);
+              linha.append(celulaCanal, celulaT, celulaEasing);
+              corpo.appendChild(linha);
+            });
+          }
+        }
+      }
+
+      function carregarNoEditor(json) {
+        animacaoEditada = json;
+        porId("anim-editor").value = jsonBonito(json);
+        porId("anim-loop").checked = json.loop !== false;
+        porId("anim-erro").textContent = "";
+        desenharChaves();
+      }
+
+      async function abrirAnimacao(asset) {
+        const bruto = await motor.lerArquivoDeAsset(asset.arquivo);
+        const json = typeof bruto === "string" ? JSON.parse(bruto) : bruto;
+        animacaoAtual = asset.id;
+        carregarNoEditor(json);
+        atualizarListaDeAnimacoes();
+        anotar(`animação '${asset.id}' aberta no editor`);
+      }
+
+      function animacaoDoEditor() {
+        let json;
+        try {
+          json = JSON.parse(porId("anim-editor").value);
+        } catch (erro) {
+          throw new Error(`o JSON não é válido: ${erro.message}`);
+        }
+        const lida = lerAnimacao(json, "editor");
+        lida.id = String(json.id ?? lida.id);
+        return { json, animacao: lida };
+      }
+
+      function tocarAnimacao(animacao) {
+        motor.animacoes.limpar();
+        motor.animacoes.tocar(animacao, {
+          modo: "somar",
+          velocidade: Number(porId("anim-velocidade").value) || 1,
+        });
+        anotar(`tocando '${animacao.id}' (${animacao.duracao}s)`);
+        atualizarStatus();
+      }
+
+      porId("anim-tocar").addEventListener("click", () => {
+        try {
+          const { json, animacao } = animacaoDoEditor();
+          json.loop = porId("anim-loop").checked;
+          animacao.loop = json.loop;
+          porId("anim-editor").value = jsonBonito(json);
+          animacaoEditada = json;
+          tocarAnimacao(animacao);
+        } catch (erro) {
+          porId("anim-erro").textContent = erro.message;
+        }
       });
+      porId("anim-parar").addEventListener("click", () => {
+        motor.animacoes.limpar();
+        anotar("animação parada");
+        atualizarStatus();
+      });
+      porId("anim-velocidade").addEventListener("change", () => {
+        if (motor.animacoes.quantidade === 0) return;
+        try {
+          tocarAnimacao(animacaoDoEditor().animacao);
+        } catch (erro) {
+          porId("anim-erro").textContent = erro.message;
+        }
+      });
+      porId("anim-aplicar").addEventListener("click", () => {
+        try {
+          const { json } = animacaoDoEditor();
+          json.loop = porId("anim-loop").checked;
+          carregarNoEditor(json);
+          anotar(`animação '${json.id}' validada`);
+        } catch (erro) {
+          porId("anim-erro").textContent = erro.message;
+        }
+      });
+      porId("anim-nova").addEventListener("click", () => {
+        let n = 1;
+        while (motor.tem("animacao", `nova-${n}`)) n += 1;
+        carregarNoEditor({
+          format: "dzbot.animation",
+          version: 1,
+          id: `nova-${n}`,
+          loop: true,
+          canais: {
+            head: {
+              rotacao: [
+                { t: 0, x: 0, y: 0, z: 0 },
+                { t: 1, x: 0.2, y: 0, z: 0, easing: "easeInOut" },
+                { t: 2, x: 0, y: 0, z: 0, easing: "easeInOut" },
+              ],
+            },
+          },
+        });
+        anotar(`animação 'nova-${n}' no editor (salve para entrar no manifesto)`);
+      });
+      porId("anim-salvar").addEventListener("click", async () => {
+        try {
+          const { json } = animacaoDoEditor();
+          await salvarNoManifesto("animacao", json.id, json);
+          animacaoAtual = json.id;
+          atualizarListaDeAnimacoes();
+        } catch (erro) {
+          porId("anim-erro").textContent = erro.message;
+        }
+      });
+
+      async function salvarNoManifesto(tipo, id, json, nomeArquivo = `${tipo}-${id}.json`) {
+        const existente = motor.assets.find((asset) => asset.tipo === tipo && asset.id === id);
+        if (existente) {
+          importados.set(existente.arquivo, json);
+          motor.limparCache();
+        } else {
+          const arquivo = `importados/${nomeArquivo}`;
+          importados.set(arquivo, json);
+          motor.registrarAsset({ tipo, id, arquivo });
+        }
+        anotar(`${tipo} '${id}' salvo no manifesto`);
+        atualizarStatus();
+        return id;
+      }
+
+      /* ── cosméticos ──────────────────────────────────────────── */
+      const OSSO_DA_CENA = {
+        head: "Head",
+        body: "Body",
+        back: "Body",
+        leftArm: "Left_Arm",
+        rightArm: "Right_Arm",
+        leftLeg: "Left_Leg",
+        rightLeg: "Right_Leg",
+      };
+      const gruposDeCosmeticos = new Map();
+      let modeloDoCosmetico = null;
+      let texturaDoCosmetico = null;
+
+      function atualizarListaDeCosmeticos() {
+        const lista = porId("lista-cosmeticos");
+        lista.innerHTML = "";
+        for (const asset of motor.assets.filter((entrada) => entrada.tipo === "cosmetico")) {
+          const equipado = gruposDeCosmeticos.has(asset.id);
+          const botao = document.createElement("button");
+          botao.textContent = `${equipado ? "✓ " : ""}${asset.id}`;
+          botao.addEventListener("click", () => {
+            if (gruposDeCosmeticos.has(asset.id)) {
+              removerCosmetico(asset.id);
+            } else {
+              equiparCosmetico(asset.id).catch((erro) => falhou("cosmético", erro));
+            }
+          });
+          lista.appendChild(botao);
+        }
+      }
+
+      function texturaParaCosmetico(cosmetico, indice) {
+        if (texturaDoCosmetico && indice === 0) return texturaDoCosmetico;
+        const origem = cosmetico.texturas[indice]?.origem;
+        if (origem && origem.startsWith("data:")) return ponte.texturaDeUrl(origem, { flipY: false });
+        return Promise.resolve(texturaDeCor(`${cosmetico.id}-${indice}`));
+      }
+
+      async function equiparCosmetico(id) {
+        const antigo = gruposDeCosmeticos.get(id);
+        if (antigo) {
+          antigo.parent?.remove(antigo);
+          gruposDeCosmeticos.delete(id);
+        }
+        const cosmetico = await motor.obter("cosmetico", id);
+        const osso = cena.getObjectByName(OSSO_DA_CENA[cosmetico.osso] ?? "Head");
+        if (!osso) throw new Error(`o osso ${cosmetico.osso} não existe no rig`);
+        const texturas = await Promise.all(
+          (cosmetico.texturas.length > 0 ? cosmetico.texturas : [null]).map((_, indice) =>
+            texturaParaCosmetico(cosmetico, indice),
+          ),
+        );
+        const grupo = ponte.cosmeticoNoOsso(osso, cosmetico, texturas);
+        gruposDeCosmeticos.set(id, grupo);
+        anotar(`cosmético '${cosmetico.nome}' equipado no osso ${cosmetico.osso}`);
+        atualizarListaDeCosmeticos();
+        atualizarStatus();
+      }
+
+      function removerCosmetico(id) {
+        const grupo = gruposDeCosmeticos.get(id);
+        if (grupo) {
+          grupo.parent?.remove(grupo);
+          gruposDeCosmeticos.delete(id);
+          anotar(`cosmético '${id}' removido`);
+        }
+        atualizarListaDeCosmeticos();
+        atualizarStatus();
+      }
+
+      porId("cos-modelo").addEventListener("change", async (evento) => {
+        const arquivo = evento.target.files?.[0];
+        if (!arquivo) return;
+        try {
+          const texto = await arquivo.text();
+          modeloDoCosmetico = JSON.parse(texto);
+          porId("cos-id").value = (modeloDoCosmetico.name ?? arquivo.name.replace(/\.bbmodel$/, ""))
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]+/g, "-");
+          anotar(`modelo '${modeloDoCosmetico.name ?? arquivo.name}' lido (${modeloDoCosmetico.elements?.length ?? 0} elementos)`);
+        } catch (erro) {
+          porId("cos-erro").textContent = `o .bbmodel não é um JSON válido: ${erro.message}`;
+        }
+      });
+      porId("cos-textura").addEventListener("change", async (evento) => {
+        const arquivo = evento.target.files?.[0];
+        if (!arquivo) return;
+        const url = URL.createObjectURL(arquivo);
+        try {
+          texturaDoCosmetico = await ponte.texturaDeUrl(url, { flipY: false });
+          anotar(`textura do cosmético: ${arquivo.name}`);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      });
+      porId("cos-salvar").addEventListener("click", async () => {
+        porId("cos-erro").textContent = "";
+        if (!modeloDoCosmetico) {
+          porId("cos-erro").textContent = "escolha um .bbmodel primeiro";
+          return;
+        }
+        try {
+          const id = porId("cos-id").value.trim() || "novo";
+          const json = {
+            format: "dzbot.cosmetic",
+            version: 1,
+            id,
+            nome: id,
+            osso: porId("cos-osso").value,
+            offset: [numero("cos-ox"), numero("cos-oy"), numero("cos-oz")],
+            rotacao: [numero("cos-rx"), numero("cos-ry"), numero("cos-rz")],
+            escala: [numero("cos-escala") || 1, numero("cos-escala") || 1, numero("cos-escala") || 1],
+            modelo: modeloDoCosmetico,
+          };
+          await salvarNoManifesto("cosmetico", id, json);
+          await equiparCosmetico(id);
+          atualizarListaDeCosmeticos();
+        } catch (erro) {
+          porId("cos-erro").textContent = erro.message;
+        }
+      });
+      porId("cos-remover").addEventListener("click", () => {
+        const id = porId("cos-id").value.trim();
+        if (id) removerCosmetico(id);
+      });
+
+      /* ── itens ──────────────────────────────────────────────── */
+      let itemSelecionado = null;
+      let malhaDoItemSolto = null;
+      let malhasNaMao = [];
+
+      function preencherItens() {
+        const selecao = porId("item-selecao");
+        const nomes = listaItens.length > 0 ? listaItens : ["diamond_sword", "stone", "apple"];
+        for (const nome of nomes) {
+          const opcao = document.createElement("option");
+          opcao.value = nome;
+          opcao.textContent = nome;
+          selecao.appendChild(opcao);
+        }
+        selecao.value = nomes.includes("diamond_sword") ? "diamond_sword" : nomes[0];
+      }
+
+      async function carregarItem(id) {
+        porId("item-erro").textContent = "";
+        itemSelecionado = id;
+        if (malhaDoItemSolto) {
+          cena.remove(malhaDoItemSolto);
+          malhaDoItemSolto = null;
+        }
+        if (!temPack) {
+          const chave = `minecraft:item/${id}`;
+          malhaDoItemSolto = ponte.malhaDeQuads(cuboPlaceholder(chave), { [chave]: texturaDeCor(chave) }, {
+            nome: `Solto_${id}`,
+            ladoDuplo: true,
+          });
+          malhaDoItemSolto.position.set(1.15, 1.15, 0.2);
+          cena.add(malhaDoItemSolto);
+          itemSelecionado = { id, largura: 0, altura: 0, opaco: null };
+          porId("item-info").textContent = `${id} · placeholder (sem dev-assets)`;
+          window.__itemPronto = id;
+          return;
+        }
+        try {
+          const modelo = await motor.pacote.modelo("item", id);
+          let quads = quadsDoModelo(modelo).map((quad) => {
+            const resolvida = typeof quad.textura === "string" ? resolverTextura(modelo, quad.textura) : null;
+            return resolvida ? { ...quad, textura: resolvida } : quad;
+          });
+          const texturas = {};
+          for (const chave of new Set(quads.map((quad) => String(quad.textura)))) {
+            texturas[chave] = await motor.obterTextura(chave, modelo);
+          }
+          let largura = 0;
+          let altura = 0;
+          let opaco = null;
+          let texturaPrincipal = null;
+          if (modelo.plano) {
+            const referencia = Object.values(modelo.texturas)[0] ?? "";
+            const textura = await motor.obterTextura(referencia, modelo);
+            texturaPrincipal = textura;
+            const chave = Object.keys(texturas)[0];
+            if (!chave) texturas[String(referencia)] = textura;
+            const imagem = textura?.image;
+            const icone = porId("item-icone");
+            const contextoDoIcone = icone.getContext("2d");
+            contextoDoIcone.clearRect(0, 0, icone.width, icone.height);
+            if (imagem && imagem.width) {
+              contextoDoIcone.imageSmoothingEnabled = false;
+              contextoDoIcone.drawImage(imagem, 0, 0, icone.width, icone.height);
+              largura = imagem.width;
+              altura = imagem.height;
+              const canvas = document.createElement("canvas");
+              canvas.width = largura;
+              canvas.height = altura;
+              const g = canvas.getContext("2d");
+              g.drawImage(imagem, 0, 0);
+              const dados = g.getImageData(0, 0, largura, altura).data;
+              opaco = (x, y) => dados[(y * largura + x) * 4 + 3] > 0;
+              quads = extrudarTextura(largura, altura, opaco);
+            }
+            if (quads.length > 0) {
+              const chaveUnica = Object.keys(texturas)[0];
+              quads = quads.map((quad) => ({ ...quad, textura: chaveUnica }));
+            }
+          }
+          if (quads.length > 0) {
+            malhaDoItemSolto = ponte.malhaDeQuads(quads, texturas, { nome: `Solto_${id}`, ladoDuplo: true });
+            malhaDoItemSolto.position.set(1.15, 1.15, 0.2);
+            malhaDoItemSolto.scale.set(0.8, 0.8, 0.8);
+            cena.add(malhaDoItemSolto);
+          }
+          itemSelecionado = { id, largura, altura, opaco, plano: modelo.plano, textura: texturaPrincipal };
+          porId("item-info").textContent = `${id} · ${modelo.plano ? "sprite" : `${modelo.elementos.length} elementos`}${largura ? ` · ${largura}×${altura}` : ""}`;
+          window.__itemPronto = id;
+          anotar(`item '${id}' carregado`);
+        } catch (erro) {
+          porId("item-erro").textContent = erro.message;
+          falhou("item", erro);
+        }
+      }
+
+      async function equiparItem(mao) {
+        if (!itemSelecionado || typeof itemSelecionado === "string") return;
+        porId("item-erro").textContent = "";
+        try {
+          for (const malha of malhasNaMao) malha.parent?.remove(malha);
+          malhasNaMao = [];
+          /*
+           * O sprite plano na mão direita vai pelo `setHeldItem` do adaptador
+           * (o plano que ele já desenha). A mão esquerda e os modelos 3D usam a
+           * malha presa ao osso, que respeita o lado.
+           */
+          if (itemSelecionado.plano && mao === "direita" && itemSelecionado.textura) {
+            await handle.setHeldItem(itemSelecionado.textura);
+            anotar(`item '${itemSelecionado.id}' equipado na mão direita (setHeldItem)`);
+            return;
+          }
+          await handle.setHeldItem(null);
+          const resultado = await motor.adicionarItemNaMao(itemSelecionado.id, {
+            mao,
+            ...(itemSelecionado.opaco
+              ? {
+                  largura: itemSelecionado.largura,
+                  altura: itemSelecionado.altura,
+                  opaco: itemSelecionado.opaco,
+                }
+              : {}),
+          });
+          if (resultado.malha) malhasNaMao.push(resultado.malha);
+          anotar(
+            `item '${itemSelecionado.id}' equipado na mão ${mao}${resultado.naMaoDoPersonagem ? " (setHeldItem)" : ""}`,
+          );
+        } catch (erro) {
+          porId("item-erro").textContent = erro.message;
+          falhou("equipar item", erro);
+        }
+      }
+
+      porId("item-selecao").addEventListener("change", (evento) => {
+        carregarItem(evento.target.value).catch((erro) => falhou("item", erro));
+      });
+      porId("item-equipar-dir").addEventListener("click", () => equiparItem("direita"));
+      porId("item-equipar-esq").addEventListener("click", () => equiparItem("esquerda"));
+      porId("item-limpar").addEventListener("click", async () => {
+        for (const malha of malhasNaMao) malha.parent?.remove(malha);
+        malhasNaMao = [];
+        await handle.setHeldItem(null);
+        anotar("item da mão removido");
+      });
+
+      /* ── armaduras ──────────────────────────────────────────── */
+      const armaduraAtual = { head: null, chest: null, legs: null, feet: null };
+      const NOME_DO_ESPACO = { head: "Cabeça", chest: "Peito", legs: "Pernas", feet: "Pés" };
+
+      function caminhoDaArmadura(espaco, material) {
+        const camada = espaco === "legs" ? "humanoid_leggings" : "humanoid";
+        return `${RAIZ_DO_PACK}/assets/minecraft/textures/entity/equipment/${camada}/${material}.png`;
+      }
+
+      function montarSlotsDeArmadura() {
+        const container = porId("armaduras");
+        container.innerHTML = "";
+        for (const espaco of ["head", "chest", "legs", "feet"]) {
+          const slot = document.createElement("div");
+          slot.className = "slot";
+          const titulo = document.createElement("strong");
+          titulo.textContent = NOME_DO_ESPACO[espaco];
+          const material = document.createElement("select");
+          material.id = `armadura-${espaco}-material`;
+          const materiais = listaArmaduras.length > 0 ? listaArmaduras : ["diamond", "iron", "gold"];
+          for (const nome of materiais) {
+            const opcao = document.createElement("option");
+            opcao.value = nome;
+            opcao.textContent = nome;
+            material.appendChild(opcao);
+          }
+          const imagem = document.createElement("img");
+          imagem.id = `armadura-${espaco}-previa`;
+          imagem.alt = `textura da armadura de ${NOME_DO_ESPACO[espaco]}`;
+          const botao = document.createElement("button");
+          botao.id = `armadura-${espaco}-equipar`;
+          botao.textContent = "Equipar";
+          const atualizarPrevia = () => {
+            if (temPack) imagem.src = caminhoDaArmadura(espaco, material.value);
+          };
+          material.addEventListener("change", atualizarPrevia);
+          atualizarPrevia();
+          botao.addEventListener("click", () => equiparSlot(espaco, material.value));
+          slot.append(titulo, material, imagem, botao);
+          container.appendChild(slot);
+        }
+      }
+
+      function contarMalhasDeArmadura() {
+        let total = 0;
+        cena.traverse((objeto) => {
+          if (typeof objeto.name === "string" && objeto.name.startsWith("Armor_")) total += 1;
+        });
+        return total;
+      }
+
+      async function equiparSlot(espaco, material) {
+        porId("armadura-erro").textContent = "";
+        armaduraAtual[espaco] = material;
+        try {
+          if (temPack) {
+            await motor.equiparArmadura(armaduraAtual);
+          } else {
+            const texturas = {};
+            for (const [chave, valor] of Object.entries(armaduraAtual)) {
+              if (valor) texturas[chave] = texturaDeCor(`armadura-${chave}-${valor}`);
+            }
+            await handle.setArmor(Object.keys(texturas).length > 0 ? texturas : null);
+          }
+          window.__armaduraAtual = { ...armaduraAtual };
+          window.__armaduraMalhas = contarMalhasDeArmadura();
+          anotar(
+            `armadura de ${NOME_DO_ESPACO[espaco]} equipada (${material}) · ${window.__armaduraMalhas} malhas`,
+          );
+        } catch (erro) {
+          porId("armadura-erro").textContent = erro.message;
+          falhou("armadura", erro);
+        }
+      }
+      porId("armadura-remover").addEventListener("click", async () => {
+        for (const espaco of Object.keys(armaduraAtual)) armaduraAtual[espaco] = null;
+        window.__armaduraAtual = { ...armaduraAtual };
+        await handle.setArmor(null);
+        anotar("armaduras removidas");
+      });
+
+      /* ── blocos ─────────────────────────────────────────────── */
+      let blocoSelecionado = null;
+      let malhaDoBloco = null;
+
+      function preencherBlocos() {
+        const selecao = porId("bloco-selecao");
+        const nomes = listaBlocos.length > 0 ? listaBlocos : ["stone", "oak_log", "glass"];
+        for (const nome of nomes) {
+          const opcao = document.createElement("option");
+          opcao.value = nome;
+          opcao.textContent = nome;
+          selecao.appendChild(opcao);
+        }
+        selecao.value = nomes.includes("stone") ? "stone" : nomes[0];
+      }
+
+      async function carregarBloco(id) {
+        porId("bloco-erro").textContent = "";
+        if (malhaDoBloco) {
+          cena.remove(malhaDoBloco);
+          malhaDoBloco = null;
+        }
+        try {
+          let quads;
+          let texturas;
+          if (temPack) {
+            const { variantes, modelos } = await motor.pacote.estadoDeBloco(id);
+            quads = [];
+            texturas = {};
+            modelos.forEach((modelo, indice) => {
+              const variante = variantes[indice];
+              const resolvidos = quadsDoModelo(modelo).map((quad) => {
+                const resolvida = typeof quad.textura === "string" ? resolverTextura(modelo, quad.textura) : null;
+                return resolvida ? { ...quad, textura: resolvida } : quad;
+              });
+              quads.push(...rotacionarQuads(resolvidos, variante.rotacao, variante.uvlock));
+            });
+            for (const chave of new Set(quads.map((quad) => String(quad.textura)))) {
+              texturas[chave] = await motor.obterTextura(chave);
+            }
+          } else {
+            quads = cuboPlaceholder("minecraft:block/stone");
+            texturas = { "minecraft:block/stone": texturaDeCor("minecraft:block/stone") };
+          }
+          malhaDoBloco = ponte.malhaDeQuads(quads, texturas, { nome: `Bloco_${id}` });
+          malhaDoBloco.position.set(-1.5, 0.28, 0.2);
+          malhaDoBloco.scale.set(0.55, 0.55, 0.55);
+          cena.add(malhaDoBloco);
+          blocoSelecionado = `minecraft:${id}`;
+          porId("bloco-info").textContent = `${id} · ${quads.length} quads`;
+          atualizarSeletorDaCena();
+          anotar(`bloco '${id}' carregado`);
+        } catch (erro) {
+          porId("bloco-erro").textContent = erro.message;
+          falhou("bloco", erro);
+        }
+      }
+
+      porId("bloco-selecao").addEventListener("change", (evento) => {
+        carregarBloco(evento.target.value).catch((erro) => falhou("bloco", erro));
+      });
+      porId("bloco-adicionar").addEventListener("click", async () => {
+        if (!blocoSelecionado) return;
+        const volume = motor.volumeDaCena;
+        const x = Math.floor(volume.tamanho[0] / 2);
+        const y = Number(porId("cena-y").value) || 0;
+        const z = Math.floor(volume.tamanho[2] / 2);
+        motor.pintarBloco(x, y, z, blocoSelecionado);
+        desenharGrade();
+        atualizarSeletorDaCena();
+        anotar(`'${blocoSelecionado}' pintado em ${x},${y},${z} (aplicar para ver em 3D)`);
+      });
+
+      /* ── cena: grade 2D ─────────────────────────────────────── */
+      const grade = porId("grade");
+      const contextoDaGrade = grade.getContext("2d");
+      let celula = 32;
+      let deslocamento = [0, 0];
+
+      function atualizarSeletorDaCena() {
+        const selecao = porId("cena-bloco");
+        const atual = selecao.value;
+        selecao.innerHTML = "";
+        const nomes = new Set(motor.volumeDaCena.paleta.filter((nome) => nome !== "minecraft:air"));
+        if (blocoSelecionado) nomes.add(blocoSelecionado);
+        const opcaoAr = document.createElement("option");
+        opcaoAr.value = "minecraft:air";
+        opcaoAr.textContent = "ar (apagar)";
+        selecao.appendChild(opcaoAr);
+        for (const nome of [...nomes].sort()) {
+          const opcao = document.createElement("option");
+          opcao.value = nome;
+          opcao.textContent = nome;
+          selecao.appendChild(opcao);
+        }
+        if ([...selecao.options].some((opcao) => opcao.value === atual)) selecao.value = atual;
+        else if (blocoSelecionado) selecao.value = blocoSelecionado;
+      }
+
+      function desenharGrade() {
+        const volume = motor.volumeDaCena;
+        const [largura, altura, profundidade] = volume.tamanho;
+        const camada = Math.min(Number(porId("cena-y").value) || 0, altura - 1);
+        porId("cena-y").max = String(altura - 1);
+        porId("cena-y").value = String(camada);
+        grade.width = 512;
+        grade.height = 512;
+        celula = Math.max(2, Math.min(512 / largura, 512 / profundidade));
+        deslocamento = [(512 - celula * largura) / 2, (512 - celula * profundidade) / 2];
+        contextoDaGrade.clearRect(0, 0, 512, 512);
+
+        for (let z = 0; z < profundidade; z += 1) {
+          for (let x = 0; x < largura; x += 1) {
+            const nome = motor.lerBloco(x, camada, z);
+            const abaixo = camada > 0 ? motor.lerBloco(x, camada - 1, z) : "minecraft:air";
+            let cor;
+            if (nome && nome !== "minecraft:air") cor = corDoBloco(nome);
+            else if (abaixo && abaixo !== "minecraft:air") cor = `hsl(${matiz(abaixo)} 35% 22%)`;
+            else cor = (x + z) % 2 === 0 ? "#141822" : "#10141c";
+            contextoDaGrade.fillStyle = cor;
+            contextoDaGrade.fillRect(
+              deslocamento[0] + x * celula,
+              deslocamento[1] + z * celula,
+              celula,
+              celula,
+            );
+          }
+        }
+        if (celula >= 6) {
+          contextoDaGrade.strokeStyle = "rgba(255,255,255,0.08)";
+          contextoDaGrade.lineWidth = 1;
+          for (let x = 0; x <= largura; x += 1) {
+            contextoDaGrade.beginPath();
+            contextoDaGrade.moveTo(deslocamento[0] + x * celula, deslocamento[1]);
+            contextoDaGrade.lineTo(deslocamento[0] + x * celula, deslocamento[1] + profundidade * celula);
+            contextoDaGrade.stroke();
+          }
+          for (let z = 0; z <= profundidade; z += 1) {
+            contextoDaGrade.beginPath();
+            contextoDaGrade.moveTo(deslocamento[0], deslocamento[1] + z * celula);
+            contextoDaGrade.lineTo(deslocamento[0] + largura * celula, deslocamento[1] + z * celula);
+            contextoDaGrade.stroke();
+          }
+        }
+        porId("cena-info").textContent = `${largura}×${altura}×${profundidade} · camada ${camada} · ${volume.paleta.length} cores na paleta`;
+      }
+
+      function pintarNoClique(evento) {
+        const retangulo = grade.getBoundingClientRect();
+        const px = ((evento.clientX - retangulo.left) / retangulo.width) * grade.width;
+        const pz = ((evento.clientY - retangulo.top) / retangulo.height) * grade.height;
+        const x = Math.floor((px - deslocamento[0]) / celula);
+        const z = Math.floor((pz - deslocamento[1]) / celula);
+        const camada = Number(porId("cena-y").value) || 0;
+        const pincel = porId("cena-bloco").value || "minecraft:air";
+        if (motor.pintarBloco(x, camada, z, pincel) < 0) return;
+        desenharGrade();
+        atualizarSeletorDaCena();
+      }
+      let pintando = false;
+      grade.addEventListener("pointerdown", (evento) => {
+        pintando = true;
+        grade.setPointerCapture(evento.pointerId);
+        pintarNoClique(evento);
+      });
+      grade.addEventListener("pointermove", (evento) => {
+        if (pintando) pintarNoClique(evento);
+      });
+      grade.addEventListener("pointerup", () => {
+        pintando = false;
+      });
+      porId("cena-y").addEventListener("input", desenharGrade);
+      grade.addEventListener("dragover", (evento) => evento.preventDefault());
+      grade.addEventListener("drop", (evento) => {
+        evento.preventDefault();
+        const arquivo = evento.dataTransfer?.files?.[0];
+        if (arquivo) importarSchematic(arquivo);
+      });
+
+      porId("cena-aplicar").addEventListener("click", async () => {
+        try {
+          await malharCenaComFallback({ posicao: posicaoDaCena(motor.volumeDaCena) });
+          anotar("cena 3D atualizada a partir da grade");
+        } catch (erro) {
+          porId("cena-erro").textContent = erro.message;
+          falhou("cena", erro);
+        }
+      });
+      porId("cena-limpar").addEventListener("click", () => {
+        motor.limparCena([16, 8, 16]);
+        desenharGrade();
+        atualizarSeletorDaCena();
+        anotar("cena limpa");
+      });
+      porId("importar-schem").addEventListener("change", async (evento) => {
+        const arquivo = evento.target.files?.[0];
+        if (arquivo) await importarSchematic(arquivo);
+      });
+
+      async function importarSchematic(arquivo) {
+        porId("cena-erro").textContent = "";
+        try {
+          const bytes = new Uint8Array(await arquivo.arrayBuffer());
+          // O motor lê o .schem, troca o volume e só então malha.
+          const carregada = await motor.carregarSchematic(bytes, {
+            texturaDeReserva: (chave) => texturaDeCor(chave),
+            ...(temPack
+              ? {}
+              : {
+                  quadsDoBloco: (nome) => cuboPlaceholder(nome),
+                  texturaDe: (chave) => texturaDeCor(chave),
+                }),
+          });
+          carregada.grupo?.position.set(...posicaoDaCena(carregada.volume));
+          desenharGrade();
+          atualizarSeletorDaCena();
+          window.__cenaCarregada = {
+            tamanho: carregada.volume.tamanho,
+            quads: carregada.malha.totalDeQuads,
+          };
+          anotar(
+            `.schem '${arquivo.name}': ${carregada.volume.tamanho.join("×")}, ${carregada.malha.totalDeQuads} quads (${carregada.malha.facesCortadas} faces cortadas)`,
+          );
+        } catch (erro) {
+          porId("cena-erro").textContent = erro.message;
+          falhou("schematic", erro);
+        }
+      }
+
+      /* ── importação genérica ────────────────────────────────── */
+      porId("importar").addEventListener("change", async (evento) => {
+        const arquivo = evento.target.files?.[0];
+        if (!arquivo) return;
+        try {
+          if (/\.schem(\.gz)?$/i.test(arquivo.name) || arquivo.name.endsWith(".schem.gz")) {
+            await importarSchematic(arquivo);
+            mostrarAba("cena");
+            return;
+          }
+          const texto = await arquivo.text();
+          if (arquivo.name.endsWith(".bbmodel")) {
+            const modelo = JSON.parse(texto);
+            await importarBbmodel(modelo, arquivo.name.replace(/\.bbmodel$/i, ""));
+            mostrarAba("cosmeticos");
+            return;
+          }
+          const json = JSON.parse(texto);
+          await importarJson(json, arquivo.name);
+        } catch (erro) {
+          falhou(`importar ${arquivo.name}`, erro);
+        } finally {
+          evento.target.value = "";
+        }
+      });
+
+      async function importarBbmodel(modelo, nome) {
+        const base = nome.toLowerCase().replace(/[^a-z0-9_-]+/g, "-") || "importado";
+        let id = base;
+        let n = 1;
+        while (motor.tem("cosmetico", id)) {
+          id = `${base}-${n}`;
+          n += 1;
+        }
+        const json = {
+          format: "dzbot.cosmetic",
+          version: 1,
+          id,
+          nome,
+          osso: "head",
+          offset: [0, 0, 0],
+          rotacao: [0, 0, 0],
+          escala: [1, 1, 1],
+          modelo,
+        };
+        await salvarNoManifesto("cosmetico", id, json, `cosmetico-${id}.json`);
+        await equiparCosmetico(id);
+        atualizarListaDeCosmeticos();
+        porId("cos-id").value = id;
+        return id;
+      }
+
+      async function importarJson(json, nomeDoArquivo) {
+        if (json.format === "dzbot.manifest") {
+          let novos = 0;
+          for (const asset of json.assets ?? []) {
+            if (motor.tem(asset.tipo, asset.id)) {
+              anotar(`asset ${asset.tipo}:${asset.id} já está no manifesto (pulado)`);
+              continue;
+            }
+            motor.registrarAsset(asset);
+            novos += 1;
+          }
+          atualizarTudo();
+          anotar(`manifesto importado: ${novos} assets novos (os arquivos vêm da base ${BASE_DO_CONTEUDO})`);
+          return;
+        }
+        if (json.format === "dzbot.animation") {
+          await salvarNoManifesto("animacao", json.id, json, `animacao-${json.id}.json`);
+          carregarNoEditor(json);
+          atualizarListaDeAnimacoes();
+          mostrarAba("animacoes");
+          return;
+        }
+        if (json.format === "dzbot.cosmetic") {
+          await salvarNoManifesto("cosmetico", json.id, json, `cosmetico-${json.id}.json`);
+          await equiparCosmetico(json.id);
+          atualizarListaDeCosmeticos();
+          mostrarAba("cosmeticos");
+          return;
+        }
+        if (json.format === "dzbot.scene") {
+          const id = json.id ?? nomeDoArquivo.replace(/\.json$/i, "");
+          await salvarNoManifesto("cena", id, json, `cena-${id}.json`);
+          const lida = await motor.obter("cena", id);
+          motor.definirVolumeDaCena(lida.volume);
+          await malharCenaComFallback({ posicao: posicaoDaCena(lida.volume) });
+          desenharGrade();
+          atualizarSeletorDaCena();
+          mostrarAba("cena");
+          anotar(`cena '${id}' importada`);
+          return;
+        }
+        throw new Error(`formato desconhecido em ${nomeDoArquivo}`);
+      }
+
+      /* ── exportação ─────────────────────────────────────────── */
+      porId("exportar-manifesto").addEventListener("click", () => {
+        const json = motor.exportarManifesto();
+        baixar("manifesto.json", json);
+        anotar(`manifesto exportado (${json.assets.length} assets)`);
+      });
+      porId("exportar-cena").addEventListener("click", () => {
+        const camera = handle.character.sceneObjects.camera;
+        const posicao = camera?.position ? camera.position.toArray() : [0, 2, 6];
+        const json = motor.salvarCena("editada", { posicao, alvo: [0, 1, 0] });
+        baixar("cena.json", json);
+        anotar(`cena exportada (${json.regioes[0].blocos.length} blocos)`);
+      });
+
+      /* ── giro do item solto ─────────────────────────────────── */
+      girar = (dt) => {
+        if (malhaDoItemSolto) malhaDoItemSolto.rotation.y += dt * 1.6;
+        if (malhaDoBloco) malhaDoBloco.rotation.y += dt * 0.8;
+      };
+
+      /* ── primeira carga de cada aba ─────────────────────────── */
+      function atualizarTudo() {
+        atualizarListaDeAnimacoes();
+        atualizarListaDeCosmeticos();
+        atualizarSeletorDaCena();
+        atualizarStatus();
+      }
+
+      preencherItens();
+      preencherBlocos();
+      montarSlotsDeArmadura();
+      desenharGrade();
+      atualizarSeletorDaCena();
+      atualizarListaDeAnimacoes();
+      atualizarListaDeCosmeticos();
+      atualizarStatus();
+
+      // Abre e toca a primeira animação do manifesto (o idle respirando).
+      const primeiraAnimacao =
+        motor.assets.find((asset) => asset.tipo === "animacao" && asset.id === "idle") ??
+        motor.assets.find((asset) => asset.tipo === "animacao");
+      if (primeiraAnimacao) {
+        await abrirAnimacao(primeiraAnimacao);
+        tocarAnimacao(lerAnimacao(JSON.parse(porId("anim-editor").value), primeiraAnimacao.id));
+      }
+
+      // Carrega o item e o bloco iniciais (só quando o pack existe).
+      if (temPack) {
+        await carregarItem(porId("item-selecao").value);
+        await carregarBloco(porId("bloco-selecao").value);
+      }
 
       window.__motorPronto = true;
     </script>

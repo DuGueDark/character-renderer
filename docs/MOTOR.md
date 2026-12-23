@@ -33,6 +33,7 @@ A ponte (`src/engine/three.ts`) converte descritores em objetos Three com o name
 | `nbt.ts` | leitor de NBT (o formato binário do `.schem`) |
 | `schematic.ts` | `.schem` do Sponge v2/v3 (+ gzip) → volume |
 | `motor.ts` | `MinecraftEngine`: loaders, plugins, manifesto, cache |
+| `authoring.ts` | `MotorDeAuthoring`: o motor + pack + ponte + personagem (a tela de edição) |
 | `three.ts` | a ponte: quads/malhas/cosméticos → objetos Three |
 
 ## Formatos
@@ -135,6 +136,48 @@ altura, opaco, profundidade)` extruda a máscara em camadas (frente/costas + lat
 só nas bordas expostas), a ideia do `minecraft-item-renderer` do chaotischer.
 
 Nenhum asset da Mojang entra no pacote: o resource pack é do host, em runtime.
+
+`ponte.texturaDeUrl(url, { flipY })`: as texturas do Minecraft contam o `v` a
+partir do topo, então quem usa UV do jogo (bloco, item, armadura) pede
+`flipY: false`.
+
+## Painel de authoring (`MotorDeAuthoring`)
+
+`criarMotorDeAuthoring({ three?, pacote?, ponte?, personagem?, carregarTextura?, … })`
+é o `MinecraftEngine` com as peças de uma tela de edição:
+
+- `pacote`: um `PacoteDeAssets` (resource pack) para modelos/texturas do jogo.
+- `ponte`: a ponte Three (criada do namespace injetado quando omitida).
+- `personagem`: `{ setArmor?, setHeldItem?, cena?, osso?(nome) }` — o
+  personagem montado, onde as malhas entram e as peças são equipadas.
+
+| método | o que faz |
+| --- | --- |
+| `obterTextura(referencia, modelo?)` | resolve `#layer0` (precisa do modelo) e carrega do pack, com cache |
+| `texturaDoCaminho(caminho)` | carrega uma textura por caminho já completo |
+| `equiparArmadura({ head, chest, legs, feet })` | carrega `humanoid/<material>.png` (e `humanoid_leggings` nas pernas) e chama `setArmor` |
+| `adicionarItemNaMao(idDoItem, opcoes?)` | resolve modelo + textura; malha no osso do braço, ou `setHeldItem` no item-plano |
+| `carregarSchematic(bytes, opcoes?)` | `lerSchematic` + profundidade: troca o volume e malha |
+| `malharCena(opcoes?)` | o volume atual → `malharVolume` → `ponte.malhaDaCena` (entra na cena) |
+| `pintarBloco(x, y, z, nome)` / `lerBloco(...)` | o editor de grade pinta e lê o volume |
+| `limparCena(tamanho?)` | esvazia o volume e tira o grupo da cena |
+| `salvarCena(id?, camera?)` | o volume atual (e a câmera) em `dzbot.scene` |
+
+O motor já valida ao importar: um arquivo com `format`/`version` errados é
+recusado com o código e o campo.
+
+O demo `demo/motor.html` é o painel completo: barra de importação
+(`.json`, `.bbmodel`, `.schem`), abas de animações (editor com easings por
+chave, tocar/parar/loop/velocidade), cosméticos (upload de `.bbmodel`, osso,
+offset/rotação/escala, textura), itens (seletor do pack, mão direita/esquerda),
+armaduras (4 espaços), blocos (seletor + pintar na cena) e cena (grade 2D,
+importação `.schem`), com o registro de eventos ao lado. Sem os assets do jogo
+(`dev-assets/`, fora do git) ele cai em placeholders gerados em código.
+`node medir-motor.mjs` mede esse roteiro no Chrome real e falha com qualquer
+erro de console.
+
+O conteúdo próprio em `content/` cresceu junto: 8 animações, 7 cosméticos e
+3 cenas.
 
 ## Extensão
 

@@ -330,6 +330,20 @@ o ciclo de vida dos assets vem do manifesto, o desenho vem da ponte Three.
 - **Schematic**: `.schem` do Sponge v2/v3 (gzip incluso) → volume, via um leitor
   de NBT próprio.
 - **Ponte Three** (`criarPonteDoMotor(three)`): quads → `BufferGeometry`, malha
-  agrupada por textura, cosméticos presos ao osso.
-- Conteúdo próprio em `content/` (manifesto, 3 animações, 2 cosméticos, 1 cena),
-  com demo em `demo/motor.html`. Detalhes em `docs/MOTOR.md`.
+  agrupada por textura, cosméticos presos ao osso, textura de URL com
+  `flipY` desligável (as do Minecraft contam o v a partir do topo).
+- **Painel de authoring** (`MotorDeAuthoring` / `criarMotorDeAuthoring`): o
+  motor mais o resource pack, a ponte e o personagem montado. Ele equipa
+  armadura nos 4 espaços (`equiparArmadura`), põe item na mão
+  (`adicionarItemNaMao`), carrega `.schem` (`carregarSchematic`), pinta e lê
+  blocos da grade (`pintarBloco`/`lerBloco`) e exporta o volume (e a câmera) de
+  volta como `dzbot.scene` (`salvarCena`).
+- **Demo `demo/motor.html`**: o painel completo no navegador — importar
+  `.json`/`.bbmodel`/`.schem`, editar animações (easings por chave, loop,
+  velocidade), salvar cosméticos (osso/offset/rotação/escala/textura), escolher
+  item e equipar na mão, equipar armadura nos 4 espaços, escolher bloco e
+  pintar, editar a cena na grade 2D e exportar manifesto/cena. Os assets reais
+  do jogo vêm de `dev-assets/` (fora do git); sem eles, placeholders gerados em
+  código. `node medir-motor.mjs` mede o roteiro no Chrome real.
+- Conteúdo próprio em `content/` (manifesto com **8 animações, 7 cosméticos e
+  3 cenas**). Detalhes em `docs/MOTOR.md`.

@@ -2,11 +2,95 @@
   "format": "dzbot.manifest",
   "version": 1,
   "assets": [
-    { "tipo": "animacao", "id": "aceno", "arquivo": "animacoes/aceno.json" },
-    { "tipo": "animacao", "id": "danca", "arquivo": "animacoes/danca.json" },
-    { "tipo": "animacao", "id": "idle", "arquivo": "animacoes/idle.json" },
-    { "tipo": "cosmetico", "id": "chapeu", "arquivo": "cosmeticos/chapeu.json" },
-    { "tipo": "cosmetico", "id": "asas", "arquivo": "cosmeticos/asas.json" },
-    { "tipo": "cena", "id": "exemplo", "arquivo": "cenas/exemplo.json" }
+    {
+      "tipo": "animacao",
+      "id": "aceno",
+      "arquivo": "animacoes/aceno.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "danca",
+      "arquivo": "animacoes/danca.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "idle",
+      "arquivo": "animacoes/idle.json"
+    },
+    {
+      "tipo": "cosmetico",
+      "id": "chapeu",
+      "arquivo": "cosmeticos/chapeu.json"
+    },
+    {
+      "tipo": "cosmetico",
+      "id": "asas",
+      "arquivo": "cosmeticos/asas.json"
+    },
+    {
+      "tipo": "cena",
+      "id": "exemplo",
+      "arquivo": "cenas/exemplo.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "andar",
+      "arquivo": "animacoes/andar.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "correr",
+      "arquivo": "animacoes/correr.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "atacar",
+      "arquivo": "animacoes/atacar.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "morrer",
+      "arquivo": "animacoes/morrer.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "nadar",
+      "arquivo": "animacoes/nadar.json"
+    },
+    {
+      "tipo": "cosmetico",
+      "id": "orelhas",
+      "arquivo": "cosmeticos/orelhas.json"
+    },
+    {
+      "tipo": "cosmetico",
+      "id": "cauda",
+      "arquivo": "cosmeticos/cauda.json"
+    },
+    {
+      "tipo": "cosmetico",
+      "id": "capa",
+      "arquivo": "cosmeticos/capa.json"
+    },
+    {
+      "tipo": "cosmetico",
+      "id": "oculos",
+      "arquivo": "cosmeticos/oculos.json"
+    },
+    {
+      "tipo": "cosmetico",
+      "id": "mochila",
+      "arquivo": "cosmeticos/mochila.json"
+    },
+    {
+      "tipo": "cena",
+      "id": "casa",
+      "arquivo": "cenas/casa.json"
+    },
+    {
+      "tipo": "cena",
+      "id": "torre",
+      "arquivo": "cenas/torre.json"
+    }
   ]
 }
