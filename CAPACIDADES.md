@@ -332,6 +332,9 @@ o ciclo de vida dos assets vem do manifesto, o desenho vem da ponte Three.
 - **Ponte Three** (`criarPonteDoMotor(three)`): quads → `BufferGeometry`, malha
   agrupada por textura, cosméticos presos ao osso, textura de URL com
   `flipY` desligável (as do Minecraft contam o v a partir do topo).
+- **Armadura no frame certo**: o rig é girado 180° em Y (local +x = mundo −x,
+  +z = mundo −z), então a armadura é montada e girada para o frame do osso
+  antes de entrar (sem isso a janela do rosto cai nas costas).
 - **Painel de authoring** (`MotorDeAuthoring` / `criarMotorDeAuthoring`): o
   motor mais o resource pack, a ponte e o personagem montado. Ele equipa
   armadura nos 4 espaços (`equiparArmadura`), põe item na mão
@@ -345,5 +348,6 @@ o ciclo de vida dos assets vem do manifesto, o desenho vem da ponte Three.
   pintar, editar a cena na grade 2D e exportar manifesto/cena. Os assets reais
   do jogo vêm de `dev-assets/` (fora do git); sem eles, placeholders gerados em
   código. `node medir-motor.mjs` mede o roteiro no Chrome real.
-- Conteúdo próprio em `content/` (manifesto com **8 animações, 7 cosméticos e
-  3 cenas**). Detalhes em `docs/MOTOR.md`.
+- Conteúdo próprio em `content/` (manifesto com **20 animações, 7 cosméticos e
+  3 cenas**). Detalhes em `docs/MOTOR.md`; o mapa medido do rig e das mãos está
+  em `docs/RIG.md`.

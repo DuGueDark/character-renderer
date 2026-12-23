@@ -275,6 +275,28 @@
           </div>
         </section>
         <section class="cartao">
+          <h2>Personagem</h2>
+          <div class="linha">
+            <label class="botao">Skin<input id="skin-arquivo" type="file" accept="image/png" hidden /></label>
+            <label class="botao">Capa<input id="capa-arquivo" type="file" accept="image/png" hidden /></label>
+            <button id="capa-remover">Remover capa</button>
+          </div>
+          <div class="linha">
+            <input id="skin-nome" type="text" placeholder="nome do jogador" value="Notch" />
+            <button id="skin-buscar">Buscar skin</button>
+          </div>
+          <div class="linha">
+            <label>modelo
+              <select id="skin-modelo">
+                <option value="classic">clássico</option>
+                <option value="slim">slim (Alex)</option>
+              </select>
+            </label>
+            <label><input type="checkbox" id="elitra" /> elitra (textura da capa)</label>
+          </div>
+          <div class="erro" id="skin-erro"></div>
+        </section>
+        <section class="cartao">
           <h2>Camadas</h2>
           <div class="linha">
             <label><input type="checkbox" id="camada-personagem" checked /> personagem</label>
@@ -298,6 +320,7 @@
     <script type="module">
       import * as THREE from "three";
       import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
       import {
         aplicarQuadroNaPose,
         criarMinecraftEngine,
@@ -386,12 +409,34 @@
             for (const evento of quadro.eventos) anotar(`evento: ${evento.nome} (camada ${evento.camada})`);
           }
           girar(passo);
+          controles.update();
         },
       });
       await handle.ready;
       anotar("personagem pronto");
+
+      // Câmera livre: o adaptador só posiciona a câmera quando alguém pede,
+      // então os controles podem ser donos dela.
+      const controles = new OrbitControls(handle.character.sceneObjects.camera, palco);
+      controles.target.set(0, 1, 0);
+      controles.enableDamping = true;
+      controles.dampingFactor = 0.08;
+      controles.minDistance = 1.2;
+      controles.maxDistance = 24;
+      controles.maxPolarAngle = Math.PI * 0.52;
+      controles.update();
       const cena = handle.character.sceneObjects.scene;
       handle.character.setPoseLayer("arquivo", (pose) => aplicarQuadroNaPose(pose, quadro, "somar"));
+
+      /*
+       * A mão é medida UMA vez, agora: nada equipado, pose de repouso. Se fosse
+       * medida a cada equipamento, a caixa do braço (que inclui armadura,
+       * cosméticos e item) mudaria o ponto e o item "andaria" pela mão.
+       */
+      const MAOS = {
+        direita: pontoDaMaoNoOsso("direita"),
+        esquerda: pontoDaMaoNoOsso("esquerda"),
+      };
 
       /* ── arquivos importados e leitura ─────────────────────────── */
       const importados = new Map();
@@ -466,7 +511,7 @@
            * ponto é convertido para o espaço LOCAL do osso (o motor não
            * conhece o rig, quem o mediu é o host).
            */
-          pontoDaMao: (mao) => pontoDaMaoNoOsso(mao),
+          pontoDaMao: (mao) => MAOS[mao] ?? null,
           setArmor: (armadura) => handle.setArmor(armadura),
           setHeldItem: (textura) => handle.setHeldItem(textura),
         },
@@ -824,6 +869,7 @@
 
       async function texturaParaCosmetico(cosmetico, indice) {
         if (texturaDoCosmetico && indice === 0) return texturaDoCosmetico;
+        if (cosmetico.id === "asas" && texturaDaElitra && indice === 0) return texturaDaElitra;
         const origem = cosmetico.texturas[indice]?.origem;
         if (origem && origem.startsWith("data:")) return ponte.texturaDeUrl(origem, { flipY: false });
         const doJogo = TEXTURAS_DE_COSMETICO[cosmetico.id]?.[indice];
@@ -980,6 +1026,7 @@
       async function carregarItem(id) {
         porId("item-erro").textContent = "";
         itemSelecionado = id;
+        if (malhaDoItemSolto) malhaDoItemSolto.visible = true;
         descartar(malhaDoItemSolto);
         malhaDoItemSolto = null;
         if (!temPack) {
@@ -1073,6 +1120,7 @@
            * (o plano que ele já desenha). A mão esquerda e os modelos 3D usam a
            * malha presa ao osso, que respeita o lado.
            */
+          if (malhaDoItemSolto) malhaDoItemSolto.visible = false;
           if (itemSelecionado.plano && mao === "direita" && itemSelecionado.textura) {
             await handle.setHeldItem(itemSelecionado.textura);
             anotar(`item '${itemSelecionado.id}' equipado na mão direita (setHeldItem)`);
@@ -1563,6 +1611,101 @@
         if (malhaDoBloco) malhaDoBloco.rotation.y += dt * 0.8;
       };
 
+      /* ── skin, capa, modelo e elitra ────────────────────────── */
+      let capaAtual = null;
+      let texturaDaElitra = null;
+
+      async function texturaDeArquivo(arquivo) {
+        const url = URL.createObjectURL(arquivo);
+        try {
+          // Skin e capa são texturas do Minecraft: v contado do topo.
+          return await ponte.texturaDeUrl(url, { flipY: false });
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+
+      async function aplicarCapa(textura) {
+        capaAtual = textura;
+        texturaDaElitra = textura;
+        await handle.setCape(textura);
+        if (porId("elitra").checked) await equiparElitra();
+      }
+
+      async function equiparElitra() {
+        if (!porId("elitra").checked) {
+          removerCosmetico("asas");
+          return;
+        }
+        texturaDaElitra = capaAtual;
+        await equiparCosmetico("asas");
+      }
+
+      porId("skin-arquivo").addEventListener("change", async (evento) => {
+        const arquivo = evento.target.files?.[0];
+        if (!arquivo) return;
+        try {
+          await handle.setSkin(await texturaDeArquivo(arquivo));
+          anotar(`skin importada: ${arquivo.name}`);
+          porId("skin-erro").textContent = "";
+        } catch (erro) {
+          porId("skin-erro").textContent = erro.message;
+        }
+      });
+
+      porId("capa-arquivo").addEventListener("change", async (evento) => {
+        const arquivo = evento.target.files?.[0];
+        if (!arquivo) return;
+        try {
+          await aplicarCapa(await texturaDeArquivo(arquivo));
+          anotar(`capa importada: ${arquivo.name}`);
+          porId("skin-erro").textContent = "";
+        } catch (erro) {
+          porId("skin-erro").textContent = erro.message;
+        }
+      });
+
+      porId("capa-remover").addEventListener("click", async () => {
+        capaAtual = null;
+        texturaDaElitra = null;
+        await handle.setCape(null);
+        removerCosmetico("asas");
+        anotar("capa removida");
+      });
+
+      porId("skin-modelo").addEventListener("change", async (evento) => {
+        const trocou = await handle.setModel(evento.target.value);
+        anotar(`modelo ${evento.target.value}: ${trocou ? "aplicado" : "não trocou"}`);
+      });
+
+      porId("elitra").addEventListener("change", () => {
+        equiparElitra().catch((erro) => falhou("elitra", erro));
+      });
+
+      porId("skin-buscar").addEventListener("click", async () => {
+        const nome = porId("skin-nome").value.trim();
+        if (!nome) return;
+        porId("skin-erro").textContent = "";
+        try {
+          const resposta = await fetch(`https://playerdb.co/api/player/minecraft/${encodeURIComponent(nome)}`);
+          if (!resposta.ok) throw new Error(`jogador não encontrado (HTTP ${resposta.status})`);
+          const dados = await resposta.json();
+          const jogador = dados?.data?.player;
+          if (!jogador?.skin_texture) throw new Error("o serviço não devolveu a skin");
+          await handle.setSkin(jogador.skin_texture);
+          anotar(`skin de ${jogador.username} carregada`);
+          try {
+            // A capa da conta vem do mesmo perfil (UUID).
+            await aplicarCapa(await ponte.texturaDeUrl(`https://crafatar.com/capes/${jogador.raw_id}`, { flipY: false }));
+            anotar("capa da conta carregada");
+          } catch {
+            anotar("a conta não tem capa (ou o serviço não respondeu)");
+          }
+        } catch (erro) {
+          porId("skin-erro").textContent = erro.message;
+        }
+      });
+
       /* ── camadas: cada coisa pode ser usada sozinha ────────── */
       function raizDoPersonagem() {
         let objeto = cena.getObjectByName("Body");
@@ -1604,7 +1747,8 @@
         const raio = Math.max(tamanho.x, tamanho.y, tamanho.z, 0.5);
         const distancia = raio / Math.tan((camera.fov * Math.PI) / 360) + raio;
         camera.position.set(centro.x, centro.y + raio * 0.5, centro.z + distancia);
-        camera.lookAt(centro);
+        controles.target.copy(centro);
+        controles.update();
         anotar(`câmera enquadrada na cena (raio ${raio.toFixed(2)})`);
       });
 
@@ -1657,7 +1801,9 @@
         equiparCosmetico,
         removerCosmetico,
         osso: (nome) => cena.getObjectByName(nome),
-        pontoDaMao: (mao) => pontoDaMaoNoOsso(mao),
+        pontoDaMao: (mao) => MAOS[mao] ?? null,
+        controles,
+        camera: () => handle.character.sceneObjects.camera,
         malhasNaMao: () => malhasNaMao,
         itemSolto: () => malhaDoItemSolto,
         caixaDe: (objeto) => {

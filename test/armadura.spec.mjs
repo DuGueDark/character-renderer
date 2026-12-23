@@ -29,6 +29,29 @@ test("the box UV layout matches the known head table of a player skin", () => {
   assert.deepEqual(faces.down, { u: 16, v: 0, largura: 8, altura: 8 });
 });
 
+test("a armadura é girada para o frame do rig (180° em Y)", () => {
+  const peca = caixasDaPeca("head").find((entrada) => entrada.caixa.parte === "head");
+  const malha = malhaDaCaixa(peca);
+  // A janela do rosto é a face north do atlas. No frame do osso (girado 180°
+  // em Y em relação ao mundo) ela tem de ficar no lado -Z local.
+  const u0 = peca.faces.north.u / 64;
+  const v0 = (peca.faces.north.v + peca.faces.north.altura) / 32;
+  // A mesma UV de canto aparece em mais de uma face (a beira da caixa); o
+  // filtro pela normal em Z isola as faces frente/costas.
+  const achados = [];
+  for (let i = 0; i < malha.uvs.length; i += 2) {
+    if (Math.abs(malha.uvs[i] - u0) > 1e-9 || Math.abs(malha.uvs[i + 1] - v0) > 1e-9) continue;
+    const vertice = i / 2;
+    const nz = malha.normais[vertice * 3 + 2];
+    if (Math.abs(nz) === 1) achados.push({ z: malha.posicoes[vertice * 3 + 2], nz });
+  }
+  assert.ok(achados.length > 0, "a UV da frente existe na malha");
+  for (const achado of achados) {
+    assert.ok(achado.z < 0, "a face da frente fica em -Z do osso");
+    assert.equal(achado.nz, -1, "a normal aponta para fora (-Z)");
+  }
+});
+
 test("every armor face stays inside the 64x32 equipment texture", () => {
   const { largura, altura } = TAMANHO_DA_TEXTURA_DE_ARMADURA;
   assert.equal(largura, 64);

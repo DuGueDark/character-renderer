@@ -121,6 +121,36 @@
       "tipo": "animacao",
       "id": "escalar",
       "arquivo": "animacoes/escalar.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "felicidade",
+      "arquivo": "animacoes/felicidade.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "dancinha",
+      "arquivo": "animacoes/dancinha.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "comemorar",
+      "arquivo": "animacoes/comemorar.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "triste",
+      "arquivo": "animacoes/triste.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "bravo",
+      "arquivo": "animacoes/bravo.json"
+    },
+    {
+      "tipo": "animacao",
+      "id": "rir",
+      "arquivo": "animacoes/rir.json"
     }
   ]
 }

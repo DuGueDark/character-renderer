@@ -277,6 +277,23 @@ export function malhaDaCaixa(peca: CaixaDaPeca): MalhaDaCaixa {
   face(peca.faces.up, [0, 1, 0], [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]);
   face(peca.faces.down, [0, -1, 0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]);
 
+  /*
+   * ⭐ OS OSSOS DO NOSSO GLB SÃO GIRADOS 180° EM Y em relação ao espaço do
+   * modelo vanilla (medido em docs/RIG.md: local +x = mundo −x e local +z =
+   * mundo −z). Sem esta volta, a "frente" da armadura (a janela do rosto, o
+   * peitoral) cai nas costas do personagem. Uma rotação preserva a ordem dos
+   * vértices, então o winding continua anti-horário visto de fora e pode ser
+   * aplicada depois de montar as faces.
+   */
+  for (let i = 0; i < posicoes.length; i += 3) {
+    posicoes[i] *= -1;
+    posicoes[i + 2] *= -1;
+  }
+  for (let i = 0; i < normais.length; i += 3) {
+    normais[i] *= -1;
+    normais[i + 2] *= -1;
+  }
+
   return { posicoes, normais, uvs, indices };
 }
 

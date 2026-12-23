@@ -180,12 +180,16 @@ O demo `demo/motor.html` é o painel completo: barra de importação
 chave, tocar/parar/loop/velocidade), cosméticos (upload de `.bbmodel`, osso,
 offset/rotação/escala, textura), itens (seletor do pack, mão direita/esquerda),
 armaduras (4 espaços), blocos (seletor + pintar na cena) e cena (grade 2D,
-importação `.schem`), com o registro de eventos ao lado. Sem os assets do jogo
+importação `.schem`), com o registro de eventos ao lado. O personagem aceita
+skin/capa por arquivo ou busca pelo nome do jogador (PlayerDB + a capa da
+conta), troca clássico ↔ slim e uma elitra que usa a textura da capa
+(as asas do cosmético). A câmera é livre (OrbitControls) e a cena pode ser
+enquadrada pela caixa real. Sem os assets do jogo
 (`dev-assets/`, fora do git) ele cai em placeholders gerados em código.
 `node medir-motor.mjs` mede esse roteiro no Chrome real e falha com qualquer
 erro de console.
 
-O conteúdo próprio em `content/` cresceu junto: 14 animações, 7 cosméticos e
+O conteúdo próprio em `content/` cresceu junto: 20 animações, 7 cosméticos e
 3 cenas.
 
 ## Extensão

@@ -1,0 +1,202 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "felicidade",
+  "loop": true,
+  "canais": {
+    "body": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0
+        },
+        {
+          "t": 0.25,
+          "x": -0.15,
+          "easing": "easeOut"
+        },
+        {
+          "t": 0.5,
+          "x": 0,
+          "easing": "easeIn"
+        },
+        {
+          "t": 0.75,
+          "x": -0.15,
+          "easing": "easeOut"
+        },
+        {
+          "t": 1,
+          "x": 0,
+          "easing": "easeIn"
+        }
+      ],
+      "posicao": [
+        {
+          "t": 0,
+          "y": 0
+        },
+        {
+          "t": 0.25,
+          "y": 3,
+          "easing": "easeOut"
+        },
+        {
+          "t": 0.5,
+          "y": 0,
+          "easing": "easeIn"
+        },
+        {
+          "t": 0.75,
+          "y": 3,
+          "easing": "easeOut"
+        },
+        {
+          "t": 1,
+          "y": 0,
+          "easing": "easeIn"
+        }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": -0.1
+        },
+        {
+          "t": 0.25,
+          "x": -0.3,
+          "easing": "easeOut"
+        },
+        {
+          "t": 0.5,
+          "x": -0.1,
+          "easing": "easeIn"
+        },
+        {
+          "t": 0.75,
+          "x": -0.3,
+          "easing": "easeOut"
+        },
+        {
+          "t": 1,
+          "x": -0.1,
+          "easing": "easeIn"
+        }
+      ]
+    },
+    "leftArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0,
+          "z": -0.06
+        },
+        {
+          "t": 0.25,
+          "x": -2.6,
+          "z": -0.5,
+          "easing": "easeOut"
+        },
+        {
+          "t": 0.5,
+          "x": -2.9,
+          "z": -0.3,
+          "easing": "easeInOut"
+        },
+        {
+          "t": 0.75,
+          "x": -2.6,
+          "z": -0.5,
+          "easing": "easeOut"
+        },
+        {
+          "t": 1,
+          "x": 0,
+          "z": -0.06,
+          "easing": "easeIn"
+        }
+      ]
+    },
+    "rightArm": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0,
+          "z": 0.06
+        },
+        {
+          "t": 0.25,
+          "x": -2.6,
+          "z": 0.5,
+          "easing": "easeOut"
+        },
+        {
+          "t": 0.5,
+          "x": -2.9,
+          "z": 0.3,
+          "easing": "easeInOut"
+        },
+        {
+          "t": 0.75,
+          "x": -2.6,
+          "z": 0.5,
+          "easing": "easeOut"
+        },
+        {
+          "t": 1,
+          "x": 0,
+          "z": 0.06,
+          "easing": "easeIn"
+        }
+      ]
+    },
+    "leftLeg": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0
+        },
+        {
+          "t": 0.25,
+          "x": 0.4,
+          "easing": "easeOut"
+        },
+        {
+          "t": 0.5,
+          "x": 0,
+          "easing": "easeIn"
+        }
+      ]
+    },
+    "rightLeg": {
+      "rotacao": [
+        {
+          "t": 0,
+          "x": 0
+        },
+        {
+          "t": 0.75,
+          "x": 0.4,
+          "easing": "easeOut"
+        },
+        {
+          "t": 1,
+          "x": 0,
+          "easing": "easeIn"
+        }
+      ]
+    }
+  },
+  "eventos": [
+    {
+      "t": 0.25,
+      "nome": "pulo"
+    },
+    {
+      "t": 0.75,
+      "nome": "pulo"
+    }
+  ]
+}
