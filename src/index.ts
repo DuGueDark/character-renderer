@@ -51,3 +51,4 @@ export type {
 export * from "./animation/vanilla.js";
 export * from "./item/armadura.js";
 export * from "./item/index.js";
+export * from "./engine/index.js";

@@ -1,0 +1,11 @@
+{
+  "format": "dzbot.scene",
+  "version": 1,
+  "id": "exemplo",
+  "camera": { "posicao": [0, 2, 6], "alvo": [0, 1, 0] },
+  "paleta": ["minecraft:air", "minecraft:stone", "minecraft:grass_block"],
+  "regioes": [
+    { "tipo": "camada", "y": 0, "ate": 0, "bloco": 1, "de": [0, 0], "ate2": [3, 3] },
+    { "tipo": "camada", "y": 1, "ate": 1, "bloco": 2, "de": [0, 0], "ate2": [3, 3] }
+  ]
+}

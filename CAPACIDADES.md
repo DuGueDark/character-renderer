@@ -301,3 +301,35 @@ Itens reais do jogo, desenhados a partir dos assets do client:
 - **Na cena**: `CharacterScene.setArmor({ head, chest, legs, feet })` ou o
   `handle.setArmor(...)` do `mountCharacter` (URL/textura por espaço; veja
   `armorUrl`).
+
+## 10. Motor de cenas (engine orientada a arquivos)
+
+`createMinecraftEngine({ three?, canvas?, plugins?, lerArquivo?, base? })`:
+o ciclo de vida dos assets vem do manifesto, o desenho vem da ponte Three.
+
+- **Assets em arquivo**: `motor.carregarManifesto(...)` lê um `dzbot.manifest` e
+  `motor.obter("animacao", "aceno")` devolve o valor tipado com cache (uma
+  leitura por asset; falha não fica em cache).
+- **Plugins e loaders**: `motor.usarPlugin({ id, setup })` e
+  `motor.registrarLoader("item", ...)`; `animacao`, `cena` e `cosmetico` já vêm
+  registrados.
+- **Animação como arquivo** (`dzbot.animation`): canais por osso, keyframes com
+  easings, loop, eventos e o `TocadorDeAnimacoes` com camadas
+  (`substituir`/`somar`/`misturar`, peso e velocidade). Ela entra na cena como
+  uma **camada de pose** (`character.setPoseLayer(id, fn)`).
+- **Cosméticos** (`dzbot.cosmetic` + `.bbmodel` do Blockbench): anexados a um
+  osso com offset/rotação/escala; vários no mesmo osso.
+- **Itens 3D** (`resolverModelo`/`quadsDoModelo`): modelos do Minecraft com
+  cadeia de `parent`, `display`, UV por face e **extrusão de sprite**
+  (`extrudarTextura`) para os itens 2D.
+- **Blocos** (`resolverBlockstate` + `rotacionarQuads`): `variants` (a chave
+  mais específica vence) e `multipart` (todas as partes que casam), giros de 90°
+  e `uvlock` em Y.
+- **Cena de mundo** (`dzbot.scene`, `malharVolume`): regiões viram um volume
+  YZX e o mesher remove as faces internas, agrupando por textura.
+- **Schematic**: `.schem` do Sponge v2/v3 (gzip incluso) → volume, via um leitor
+  de NBT próprio.
+- **Ponte Three** (`criarPonteDoMotor(three)`): quads → `BufferGeometry`, malha
+  agrupada por textura, cosméticos presos ao osso.
+- Conteúdo próprio em `content/` (manifesto, 3 animações, 2 cosméticos, 1 cena),
+  com demo em `demo/motor.html`. Detalhes em `docs/MOTOR.md`.

@@ -805,3 +805,43 @@ test("mount paints the name tag text into a canvas texture it owns", async () =>
   assert.equal(cena.getObjectByName("NameTag"), undefined);
   handle.dispose();
 });
+
+test("a camada de pose soma por cima da pose e sai devolvendo o repouso", async () => {
+  // Adaptador gravador: o que importa é a POSE que chega nele, não o Three.
+  const poses = [];
+  const adapter = {
+    createScene: () => ({}),
+    loadModel: async () => ({}),
+    attachModel: () => {},
+    setSkin: () => {},
+    setCape: () => {},
+    playClip: () => false,
+    stopClips: () => {},
+    applyPose: (_modelo, pose) => poses.push(pose),
+    update: () => {},
+    render: () => {},
+    resize: () => {},
+    disposeModel: () => {},
+    disposeScene: () => {},
+  };
+  const character = createCharacterScene(adapter, {});
+  await character.ready;
+  character.update(0.016);
+  const base = poses.at(-1).ossos.leftArm.x;
+  let extra = 1;
+  character.setPoseLayer("teste", (pose) => ({
+    ...pose,
+    ossos: {
+      ...pose.ossos,
+      leftArm: { ...pose.ossos.leftArm, x: pose.ossos.leftArm.x + extra },
+    },
+  }));
+  character.update(0.016);
+  assert.ok(Math.abs(poses.at(-1).ossos.leftArm.x - (base + 1)) < 0.1, "somou 1");
+  extra = 2;
+  character.update(0.016);
+  assert.ok(Math.abs(poses.at(-1).ossos.leftArm.x - (base + 2)) < 0.1, "somou 2");
+  character.setPoseLayer("teste", null);
+  assert.ok(Math.abs(poses.at(-1).ossos.leftArm.x) < 0.1, "o repouso volta");
+  character.dispose();
+});

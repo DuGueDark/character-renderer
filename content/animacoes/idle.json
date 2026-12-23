@@ -1,0 +1,29 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "idle",
+  "loop": true,
+  "canais": {
+    "leftArm": {
+      "rotacao": [
+        { "t": 0, "z": 0.06 },
+        { "t": 1.1, "z": 0.09, "easing": "easeInOut" },
+        { "t": 2.2, "z": 0.06, "easing": "easeInOut" }
+      ]
+    },
+    "rightArm": {
+      "rotacao": [
+        { "t": 0, "z": -0.06 },
+        { "t": 1.1, "z": -0.09, "easing": "easeInOut" },
+        { "t": 2.2, "z": -0.06, "easing": "easeInOut" }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        { "t": 0, "x": 0 },
+        { "t": 1.6, "x": -0.03, "easing": "easeInOut" },
+        { "t": 2.2, "x": 0, "easing": "easeInOut" }
+      ]
+    }
+  }
+}

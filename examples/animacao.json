@@ -1,0 +1,16 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "aceno",
+  "loop": true,
+  "canais": {
+    "leftArm": {
+      "rotacao": [
+        { "t": 0, "x": -3.14, "z": 0 },
+        { "t": 0.5, "x": -3.14, "z": 0.45, "easing": "easeInOut" },
+        { "t": 1, "x": -3.14, "z": 0 }
+      ]
+    }
+  },
+  "eventos": [{ "t": 0.5, "nome": "aceno-1" }]
+}

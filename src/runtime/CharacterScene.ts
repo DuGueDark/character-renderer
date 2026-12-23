@@ -116,6 +116,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
   private armor: ArmorTextureSet<TTexture> | null = null;
   private nameTag: TTexture | null = null;
   private layers: Partial<Record<"inner" | "outer", boolean>> = {};
+  private camadasDePose = new Map<string, (pose: PoseDoPersonagem) => PoseDoPersonagem>();
   private autoRotateSpeed: number;
   private hasSkin = false;
   private hasCape = false;
@@ -289,7 +290,7 @@ export class CharacterScene<TScene, TModel, TTexture> {
     this.poseSuave = this.poseSuave
       ? suavizarPose(this.poseSuave, alvo, POSE_BLEND_DAMP, dt)
       : alvo;
-    this.adapter.applyPose(this.model, this.poseSuave);
+    this.adapter.applyPose(this.model, this.aplicarCamadas(this.poseSuave));
   }
 
   get sceneObjects(): ReturnType<NonNullable<CharacterSceneAdapter<TScene, TModel, TTexture>["getSceneObjects"]>> | null {
@@ -360,6 +361,34 @@ export class CharacterScene<TScene, TModel, TTexture> {
   }
 
   /**
+   * Instala (ou remove) uma camada de pose por id.
+   *
+   * A camada roda DEPOIS da suavização e ANTES do adaptador: é o gancho de quem
+   * quer somar movimentos por cima do que a cena calculou (uma animação vinda de
+   * arquivo, um tremor, um ajuste do host) sem reimplementar a pose.
+   */
+  setPoseLayer(id: string, layer: ((pose: PoseDoPersonagem) => PoseDoPersonagem) | null): void {
+    if (this.disposed) return;
+    if (layer === null) this.camadasDePose.delete(id);
+    else this.camadasDePose.set(id, layer);
+    if (!this.model) return;
+    if (this.poseSuave) this.adapter.applyPose(this.model, this.aplicarCamadas(this.poseSuave));
+    // Tirar a última camada sem movimento devolve o boneco ao repouso em vez de
+    // congelá-lo no meio da animação que saiu.
+    if (this.camadasDePose.size === 0 && this.motion === null && this.poseSuave) {
+      this.poseSuave = null;
+      this.adapter.applyPose(this.model, this.poseAlvo());
+    }
+  }
+
+  /** A pose com todas as camadas instaladas aplicadas, em ordem de entrada. */
+  private aplicarCamadas(pose: PoseDoPersonagem): PoseDoPersonagem {
+    let resultado = pose;
+    for (const camada of this.camadasDePose.values()) resultado = camada(resultado);
+    return resultado;
+  }
+
+  /**
    * Move a câmera: um enquadramento pronto (`CAMERA_PRESETS`) ou campos
    * parciais. Adaptadores sem `setCamera` ignoram em silêncio.
    */
@@ -423,7 +452,9 @@ export class CharacterScene<TScene, TModel, TTexture> {
     }
 
     this.adapter.update(this.scene, this.model, dt);
-    if (this.motion) {
+    // Sem movimento procedural a pose não rodaria… exceto quando há uma
+    // camada instalada: ela precisa de uma pose-base para se apoiar.
+    if (this.motion || this.camadasDePose.size > 0) {
       this.aplicarPoseSuave(dt);
     }
     beforeRender?.();

@@ -1,0 +1,28 @@
+{
+  "format": "dzbot.animation",
+  "version": 1,
+  "id": "aceno",
+  "loop": true,
+  "canais": {
+    "leftArm": {
+      "rotacao": [
+        { "t": 0, "x": -3.14, "y": 0, "z": 0 },
+        { "t": 0.25, "x": -3.14, "y": 0, "z": 0.45, "easing": "easeInOut" },
+        { "t": 0.5, "x": -3.14, "y": 0, "z": -0.2, "easing": "easeInOut" },
+        { "t": 0.75, "x": -3.14, "y": 0, "z": 0.45, "easing": "easeInOut" },
+        { "t": 1, "x": -3.14, "y": 0, "z": 0 }
+      ]
+    },
+    "head": {
+      "rotacao": [
+        { "t": 0, "x": 0, "y": 0, "z": 0 },
+        { "t": 0.5, "x": 0.08, "y": 0.12, "z": 0.05, "easing": "easeInOut" },
+        { "t": 1, "x": 0, "y": 0, "z": 0 }
+      ]
+    }
+  },
+  "eventos": [
+    { "t": 0.25, "nome": "aceno-1" },
+    { "t": 0.75, "nome": "aceno-2" }
+  ]
+}

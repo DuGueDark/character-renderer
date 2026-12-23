@@ -1,0 +1,9 @@
+{
+  "format": "dzbot.manifest",
+  "version": 1,
+  "assets": [
+    { "tipo": "animacao", "id": "aceno", "arquivo": "animacao.json" },
+    { "tipo": "cosmetico", "id": "chapeu", "arquivo": "cosmetico.json" },
+    { "tipo": "cena", "id": "exemplo", "arquivo": "cena.json" }
+  ]
+}

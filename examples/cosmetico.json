@@ -1,0 +1,11 @@
+{
+  "format": "dzbot.cosmetic",
+  "version": 1,
+  "id": "chapeu",
+  "nome": "Cartola",
+  "osso": "head",
+  "offset": [-8, 0, -8],
+  "rotacao": [0, 0, 0],
+  "escala": [1, 1, 1],
+  "modelo": "chapeu.bbmodel"
+}

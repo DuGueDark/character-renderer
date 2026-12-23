@@ -1,0 +1,24 @@
+{
+  "meta": { "format_version": "4.10", "model_format": "java_block" },
+  "name": "chapeu",
+  "resolution": { "width": 16, "height": 16 },
+  "elements": [
+    {
+      "uuid": "aba",
+      "name": "aba",
+      "from": [-1, 8, -1],
+      "to": [17, 9, 17],
+      "origin": [8, 8, 8],
+      "faces": {
+        "down": { "uv": [0, 0, 16, 16], "texture": 0 },
+        "up": { "uv": [0, 0, 16, 16], "texture": 0 },
+        "north": { "uv": [0, 0, 16, 1], "texture": 0 },
+        "south": { "uv": [0, 0, 16, 1], "texture": 0 },
+        "west": { "uv": [0, 0, 16, 1], "texture": 0 },
+        "east": { "uv": [0, 0, 16, 1], "texture": 0 }
+      }
+    }
+  ],
+  "outliner": ["aba"],
+  "textures": [{ "name": "chapeu.png", "source": "chapeu.png" }]
+}
