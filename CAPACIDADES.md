@@ -265,6 +265,9 @@ carregador e Three.js já estão dentro.
   real com os assets do 26.3: 1658 itens listados, sprites 2D, 12 modelos 3D
   girando, as 4 peças de armadura e o conjunto vestido no personagem, com
   **0 erros de console**.
+- A galeria animada de poses (`demo/animacoes.html`) mostra as 11 poses ao
+  vivo, cada uma num `<dzbot-character>`: medido no Chrome real, **11 de 11
+  com canvas e 0 erros de console**.
 
 ## 9. Itens e armaduras
 
