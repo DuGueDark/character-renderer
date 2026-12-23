@@ -1,0 +1,34 @@
+/**
+ * Extrai do zip do cliente o subconjunto de assets que o demo do motor usa.
+ *
+ *   node scripts/preparar-assets-motor.mjs [caminho-do-zip]
+ *
+ * Os assets da Mojang NUNCA entram no git: eles ficam em `dev-assets/`, que é
+ * ignorado. Sem eles, o demo cai nos placeholders gerados em código.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
+import path from "node:path";
+
+const raiz = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const zip = process.argv[2] ?? path.join(raiz, "dev-assets", "minecraft-26.3.zip");
+const destino = path.join(raiz, "dev-assets", "motor");
+
+if (!existsSync(zip)) {
+  console.error(`zip não encontrado: ${zip}`);
+  console.error("baixe os assets do client 26.3 ou passe o caminho do zip.");
+  process.exit(1);
+}
+
+mkdirSync(destino, { recursive: true });
+const padroes = [
+  "assets/minecraft/models/item/*",
+  "assets/minecraft/models/block/*",
+  "assets/minecraft/blockstates/*",
+  "assets/minecraft/textures/item/*",
+  "assets/minecraft/textures/block/*",
+  "assets/minecraft/textures/entity/equipment/humanoid/*",
+  "assets/minecraft/textures/entity/equipment/humanoid_leggings/*",
+];
+execFileSync("unzip", ["-o", zip, ...padroes, "-d", destino], { stdio: "inherit" });
+console.log(`assets do motor em ${destino}`);

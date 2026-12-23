@@ -88,6 +88,13 @@ export {
 
 export { descomprimirGzip, lerNbt, pareceGzip, type NbtLido, type NbtValor } from "./nbt.js";
 
+export {
+  PacoteDeAssets,
+  criarPacoteDeAssets,
+  type OpcoesDoPacote,
+  type TipoDeModelo,
+} from "./pacote.js";
+
 export { lerSchematic, lerVarints, type SchematicLido } from "./schematic.js";
 
 export { criarPonteDoMotor, type PonteDoMotor, type ThreeDoMotor } from "./three.js";
