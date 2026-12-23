@@ -406,6 +406,13 @@
       let motor = null;
       let quadro = { ossos: {}, posicoes: {}, eventos: [] };
       let girar = () => {};
+      let quadrosDesenhados = 0;
+      /*
+       * `controles` nasce DEPOIS do `await handle.ready`, mas o laço de render
+       * já pode rodar antes: usar a variável sem o guarda derrubava o laço
+       * inteiro no primeiro quadro.
+       */
+      let controles = null;
 
       const handle = mountCharacter({
         canvas: palco,
@@ -416,6 +423,11 @@
         camera: "corpo-inteiro",
         groundShadow: true,
         nameTag: "DzBot",
+        // Sem este handler, um erro no laço de render para o laço EM SILÊNCIO.
+        onError: (erro) => {
+          anotar(`ERRO no laço: ${erro?.message ?? erro}`);
+          console.error("laço", erro);
+        },
         onFrame: (dt) => {
           // Um dt gigante (aba oculta, GC) faz a animação "correr" e varrer
           // eventos demais de uma vez; o passo é limitado.
@@ -425,7 +437,8 @@
             for (const evento of quadro.eventos) anotar(`evento: ${evento.nome} (camada ${evento.camada})`);
           }
           girar(passo);
-          controles.update();
+          controles?.update();
+          quadrosDesenhados += 1;
         },
       });
       await handle.ready;
@@ -435,7 +448,7 @@
 
       // Câmera livre: o adaptador só posiciona a câmera quando alguém pede,
       // então os controles podem ser donos dela.
-      const controles = new OrbitControls(handle.character.sceneObjects.camera, palco);
+      controles = new OrbitControls(handle.character.sceneObjects.camera, palco);
       controles.target.set(0, 1, 0);
       controles.enableDamping = true;
       controles.dampingFactor = 0.08;
@@ -1845,6 +1858,7 @@
         pontoDaMao: (mao) => MAOS[mao] ?? null,
         controles,
         camera: () => handle.character.sceneObjects.camera,
+        quadros: () => quadrosDesenhados,
         malhasNaMao: () => malhasNaMao,
         itemSolto: () => malhaDoItemSolto,
         caixaDe: (objeto) => {

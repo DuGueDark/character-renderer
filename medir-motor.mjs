@@ -199,6 +199,19 @@ try {
   await pagina.waitForFunction(() => window.__motorPronto === true, { timeout: 90000 });
   console.log("motor pronto");
 
+  /*
+   * O laço de render é o que dá vida à página: se ele morre (exceção no
+   * onFrame), tudo parece "travado" e os outros passos ainda passam, porque
+   * eles só olham o registro. Este passo é o que pega isso.
+   */
+  await medir("laço de render rodando", async () => {
+    const antes = await pagina.evaluate(() => window.__motorDebug.quadros());
+    await new Promise((resolver) => setTimeout(resolver, 500));
+    const depois = await pagina.evaluate(() => window.__motorDebug.quadros());
+    if (depois <= antes) throw new Error(`o laço não avançou (${antes} → ${depois})`);
+    console.log(`   quadros em 0,5 s: ${depois - antes}`);
+  });
+
   await medir("importar .bbmodel e equipar", async () => {
     const entrada = await pagina.$("#importar");
     await entrada.uploadFile(path.join(raiz, "examples", "chapeu.bbmodel"));
@@ -211,6 +224,26 @@ try {
     await pagina.waitForFunction(() => window.__itemPronto === "diamond_sword", { timeout: 20000 });
     await pagina.click("#item-equipar-dir");
     await esperarRegistro("item 'diamond_sword' equipado na mão direita");
+
+    /*
+     * O item tem de estar PRESO ao osso: com a animação rodando, a posição no
+     * mundo do pivô muda junto com o braço. Um item "parado no lugar" falha
+     * aqui (foi o que o dono viu).
+     */
+    const posicaoDoItem = () =>
+      pagina.evaluate(() => {
+        const pivo = window.__motorDebug.malhasNaMao()[0];
+        if (!pivo) return null;
+        const vetor = new (pivo.position.constructor)();
+        pivo.getWorldPosition(vetor);
+        return vetor.toArray();
+      });
+    const antesDoItem = await posicaoDoItem();
+    await new Promise((resolver) => setTimeout(resolver, 400));
+    const depoisDoItem = await posicaoDoItem();
+    if (!antesDoItem || !depoisDoItem) throw new Error("o item não foi encontrado na mão");
+    const andou = antesDoItem.some((valor, i) => Math.abs(valor - depoisDoItem[i]) > 1e-6);
+    if (!andou) throw new Error("o item não seguiu a animação do braço");
   });
 
   await medir("equipar item 3D e o sprite na mão esquerda", async () => {
