@@ -254,6 +254,12 @@ class FakeVector {
   }
 }
 
+class FakeColor {
+  constructor(value) {
+    this.value = value;
+  }
+}
+
 class FakeEuler extends FakeVector {
   set(x, y, z, order) {
     super.set(x, y, z);
@@ -312,6 +318,18 @@ class FakeObject3D {
       if (match) return match;
     }
     return undefined;
+  }
+  // Soma de translações (sem rotação): o suficiente para medir "acima da cabeça".
+  getWorldPosition(target) {
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    for (let node = this; node; node = node.parent) {
+      x += node.position.x;
+      y += node.position.y;
+      z += node.position.z;
+    }
+    return target.set(x, y, z);
   }
 }
 
@@ -398,13 +416,38 @@ function fakeThreeNamespace() {
       updateProjectionMatrix() { this.projectionUpdated = true; }
     },
     WebGLRenderer: FakeRenderer,
-    AmbientLight: class extends FakeObject3D {},
-    DirectionalLight: class extends FakeObject3D {},
+    AmbientLight: class extends FakeObject3D {
+      constructor(cor, intensidade) {
+        super("ambiente");
+        this.intensity = intensidade;
+      }
+    },
+    DirectionalLight: class extends FakeObject3D {
+      constructor(cor, intensidade) {
+        super("direcional");
+        this.intensity = intensidade;
+      }
+    },
     MeshLambertMaterial: FakeMaterial,
     MeshBasicMaterial: FakeMaterial,
+    SpriteMaterial: FakeMaterial,
     Mesh: FakeMeshObject,
+    Sprite: class extends FakeObject3D {
+      constructor(material) {
+        super("sprite");
+        this.material = material;
+      }
+    },
     PlaneGeometry: FakePlaneGeometry,
     DataTexture: FakeDataTexture,
+    Color: FakeColor,
+    Vector3: FakeVector,
+    CanvasTexture: class {
+      constructor(canvas) {
+        this.image = canvas;
+      }
+      dispose() {}
+    },
     Euler: FakeEuler,
     Quaternion: FakeQuaternion,
     AnimationMixer: FakeMixer,
@@ -413,6 +456,7 @@ function fakeThreeNamespace() {
       load(_url, onLoad) { onLoad({}); }
     },
     NearestFilter: 1006,
+    EquirectangularReflectionMapping: 303,
     SRGBColorSpace: "srgb",
     FrontSide: 0,
     DoubleSide: 2,
@@ -428,6 +472,7 @@ function fakeModel(name = "modelo") {
     root.add(new FakeObject3D(bone));
   }
   root.add(new FakeMesh("Player_Skin", new FakeMaterial({ name: "base" })));
+  root.add(new FakeMesh("Player_Skin_Layer", new FakeMaterial({ name: "layer" })));
   return { scene: root, animations: [{ name: "idle", duration: 1, tracks: [{}] }] };
 }
 
@@ -445,13 +490,28 @@ function fakeWindow() {
 }
 
 function fakeCanvas(win) {
+  const contexto2d = {
+    font: "",
+    fillStyle: "",
+    measureText: (texto) => ({
+      actualBoundingBoxLeft: 0,
+      actualBoundingBoxRight: texto.length * 8,
+      actualBoundingBoxAscent: 20,
+      actualBoundingBoxDescent: 5,
+    }),
+    fillRect() {},
+    fillText() {},
+  };
   return {
     clientWidth: 320,
     clientHeight: 240,
     width: 300,
     height: 150,
-    ownerDocument: { defaultView: win },
-    getContext: () => ({}),
+    ownerDocument: {
+      defaultView: win,
+      createElement: () => fakeCanvas(win),
+    },
+    getContext: (tipo) => (tipo === "2d" ? { ...contexto2d } : {}),
     toDataURL: () => "data:image/png;base64,fixture",
   };
 }
@@ -523,15 +583,27 @@ test("the camera preset catalog is exported", () => {
 });
 
 function cenaFalsa(configuracao = {}) {
-  const root = fakeModel().scene;
+  const modelos = [];
   const adapter = createThreeCharacterAdapter(fakeThreeNamespace(), {
     canvas: {},
     width: 100,
     height: 100,
-    loadModel: async () => ({ scene: root, animations: [] }),
+    loadModel: async () => {
+      const modelo = fakeModel();
+      modelos.push(modelo.scene);
+      return { scene: modelo.scene, animations: [] };
+    },
   });
   const character = createCharacterScene(adapter, configuracao);
-  return { character, root };
+  return {
+    character,
+    get root() {
+      return modelos[0];
+    },
+    get ultimo() {
+      return modelos[modelos.length - 1];
+    },
+  };
 }
 
 test("held item lives on the right arm, survives skin changes and is removed", async () => {
@@ -603,4 +675,133 @@ test("ground shadow is one generated mesh, disposed with the scene", async () =>
   assert.equal(cena.children.includes(sombra), false);
   assert.equal(geometria.disposed, true);
   assert.equal(material.disposed, true);
+});
+
+test("background is a color, a host texture, or cleared", async () => {
+  const { character } = cenaFalsa();
+  await character.ready;
+  const cena = character.sceneObjects.scene;
+
+  character.setBackground("#123456");
+  assert.equal(cena.background.value, "#123456");
+
+  const textura = { id: "ceu", dispose() { this.disposed = true; } };
+  character.setBackground(textura);
+  assert.equal(cena.background, textura);
+
+  character.setBackground(null);
+  assert.equal(cena.background, null);
+  character.dispose();
+});
+
+test("name tag is a sprite above the head that follows it, and is removed", async () => {
+  const { character, root } = cenaFalsa();
+  await character.ready;
+  root.getObjectByName("Head").position.set(0, 1.5, 0);
+  const cena = character.sceneObjects.scene;
+
+  character.setNameTag({ image: { width: 8, height: 2 } });
+  const tag = cena.getObjectByName("NameTag");
+  assert.ok(tag, "o sprite entra na cena");
+  assert.equal(tag.material.transparent, true);
+  assert.equal(tag.material.depthTest, false, "o nome nunca some atrás do corpo");
+  assert.ok(Math.abs(tag.scale.x - 4 * 0.3) < 1e-9, `escala pela proporção: ${tag.scale.x}`);
+  assert.ok(Math.abs(tag.scale.y - 0.3) < 1e-9);
+
+  character.update(0);
+  assert.ok(Math.abs(tag.position.y - (1.5 + 0.75)) < 1e-9, `acima da cabeça: ${tag.position.y}`);
+
+  const materialAntigo = tag.material;
+  character.setNameTag({ image: { width: 4, height: 1 } });
+  assert.notEqual(cena.getObjectByName("NameTag"), tag, "é trocado, não reaproveitado");
+  assert.equal(materialAntigo.disposed, true, "o material antigo é liberado");
+
+  character.setNameTag(null);
+  assert.equal(cena.getObjectByName("NameTag"), undefined);
+  character.dispose();
+});
+
+test("auto-rotate orbits the camera around the target keeping the distance", async () => {
+  const { character } = cenaFalsa({ autoRotateSpeed: 1 });
+  await character.ready;
+  const camera = character.sceneObjects.camera;
+  const antes = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+  const distanciaAntes = Math.hypot(antes.x, antes.z);
+
+  character.update(0.1); // 0.1 rad
+  const esperadoX = antes.x * Math.cos(0.1) - antes.z * Math.sin(0.1);
+  const esperadoZ = antes.x * Math.sin(0.1) + antes.z * Math.cos(0.1);
+  assert.ok(Math.abs(camera.position.x - esperadoX) < 1e-9, `${camera.position.x} != ${esperadoX}`);
+  assert.ok(Math.abs(camera.position.z - esperadoZ) < 1e-9);
+  assert.equal(camera.position.y, antes.y, "não muda a altura");
+  assert.ok(Math.abs(Math.hypot(camera.position.x, camera.position.z) - distanciaAntes) < 1e-9);
+
+  // Desligar para o giro.
+  character.setAutoRotate(0);
+  const parado = { x: camera.position.x, z: camera.position.z };
+  character.update(0.1);
+  assert.equal(camera.position.x, parado.x);
+  assert.equal(camera.position.z, parado.z);
+  character.dispose();
+});
+
+test("skin layers: the second layer is the _Layer suffix and the cape is untouched", async () => {
+  const { character, root } = cenaFalsa();
+  await character.ready;
+  const externa = new FakeMesh("Player_Skin_Layer", new FakeMaterial({ name: "layer" }));
+  const capa = new FakeMesh("Cape_2", new FakeMaterial({ name: "capa" }));
+  root.add(externa, capa);
+  capa.visible = true;
+
+  character.setLayerVisible("outer", false);
+  assert.equal(externa.visible, false, "a 2ª camada some");
+  assert.equal(root.getObjectByName("Player_Skin").visible, true, "a base fica");
+  assert.equal(capa.visible, true, "a capa não é camada da pele");
+
+  character.setLayerVisible("inner", false);
+  assert.equal(root.getObjectByName("Player_Skin").visible, false, "a base some");
+
+  // Um modelo novo recebe as camadas que já estavam pedidas.
+  const cena = cenaFalsa();
+  await cena.character.ready;
+  cena.character.setLayerVisible("outer", false);
+  await cena.character.setModel("slim");
+  assert.equal(cena.ultimo.getObjectByName("Player_Skin_Layer").visible, false);
+  assert.equal(cena.ultimo.getObjectByName("Player_Skin").visible, true);
+  cena.character.dispose();
+  character.dispose();
+});
+
+test("light intensity scales the three scene lights", async () => {
+  const { character } = cenaFalsa({ lightIntensity: 0.5 });
+  await character.ready;
+  const cena = character.sceneObjects.scene;
+  const luzes = cena.children.filter((child) => typeof child.intensity === "number");
+  assert.equal(luzes.length, 3);
+  const ambiente = luzes.find((luz) => luz.name === "ambiente");
+  assert.ok(Math.abs(ambiente.intensity - 1.15 * 0.5) < 1e-9);
+  const direcionais = luzes.filter((luz) => luz.name === "direcional");
+  assert.ok(Math.abs(direcionais[0].intensity - 0.85 * 0.5) < 1e-9);
+  assert.ok(Math.abs(direcionais[1].intensity - 0.35 * 0.5) < 1e-9);
+  character.dispose();
+});
+
+test("mount paints the name tag text into a canvas texture it owns", async () => {
+  const win = fakeWindow();
+  const handle = mountCharacter({
+    canvas: fakeCanvas(win),
+    three: fakeThreeNamespace(),
+    loadModel: async () => fakeModel(),
+    animate: false,
+    nameTag: "DzBot",
+  });
+  await handle.ready;
+  const cena = handle.character.sceneObjects.scene;
+  const tag = cena.getObjectByName("NameTag");
+  assert.ok(tag, "o nome entra no mount");
+  assert.equal(tag.material.map.image.width > 0, true, "a textura vem do canvas pintado");
+
+  handle.setNameTag(null);
+  assert.equal(cena.getObjectByName("NameTag"), undefined);
+  handle.dispose();
 });

@@ -353,8 +353,10 @@ const handle = mountCharacter({
 
 Full options: `canvas` (required), `three` (required), `gltfLoader` +
 `modelBaseUrl` **or** `loadModel`, `model`, `skinUrl`, `capeUrl`,
-`heldItemUrl`, `armorUrl` (per-slot textures), `camera`, `groundShadow`, `light`, `transparent`,
-`fieldOfView`, `cameraPosition`, `cameraTarget`, `width`, `height`,
+`heldItemUrl`, `armorUrl` (per-slot textures), `camera`, `groundShadow`, `light`,
+`lightIntensity`, `background` (colour), `panoramaUrl` (360° image),
+`nameTag` (text), `autoRotateSpeed` (rad/s), `layers` (`both`/`inner`/`outer`/`none`),
+`transparent`, `fieldOfView`, `cameraPosition`, `cameraTarget`, `width`, `height`,
 `pixelRatio`, `autoResize` (default `true`), `animate` (default `true`),
 `onReady`, `onError`, `onFrame`.
 
@@ -370,6 +372,11 @@ Handle:
 | `setCape(source \| null)` | URL, texture or `null` to remove |
 | `setHeldItem(source \| null)` | URL, texture or `null` to remove |
 | `setArmor(source \| null)` | `{ head?, chest?, legs?, feet? }` of URLs/textures, or `null` |
+| `setBackground(source)` | colour, texture or `null` (transparent) |
+| `setPanorama(url \| null)` | 360° equirectangular background image |
+| `setNameTag(text \| null)` | floating name above the head (painted into a canvas texture) |
+| `setLayerVisible(layer, visible)` | `inner` (base) / `outer` (second skin layer) |
+| `setAutoRotate(speed)` | orbit the camera around the target, rad/s (0 stops) |
 | `setCamera(config \| preset)` | camera move |
 | `setModel(model)` | classic/slim swap |
 | `play(clip, options?)` | clip playback |
@@ -391,7 +398,9 @@ browser). `setup`: `{ three, gltfLoader?, loadModel?, modelBaseUrl?, light? }`.
 `<dzbot-character>`:
 
 - Attributes: `model`, `skin`, `cape`, `item`, `clip`, `motion` (JSON
-  `CharacterMotion`), `paused`, `light` (read on connect).
+  `CharacterMotion`), `paused`, `light` (read on connect), `background`
+  (colour), `panorama` (360° URL), `nametag` (text), `autorotate` (rad/s),
+  `layers` (`both`/`inner`/`outer`/`none`).
 - Properties: `mount`, `character`.
 - Methods: `play`, `setSkin`, `setCape`, `setModel`, `setMotion`.
 - Events: `character-ready`, `character-error` (`detail` = the error),

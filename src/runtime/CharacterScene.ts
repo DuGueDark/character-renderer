@@ -24,12 +24,21 @@ import type {
 export interface CreateCharacterSceneOptions {
   model?: CharacterModelInput;
   light?: CharacterSceneConfig["light"];
+  /** Escala das luzes da cena (1 = padrão). */
+  lightIntensity?: number;
   transparent?: boolean;
   fieldOfView?: number;
   cameraPosition?: readonly [number, number, number];
   cameraTarget?: readonly [number, number, number];
   /** Desenha a sombra de contato no chão. Padrão: false. */
   groundShadow?: boolean;
+  /**
+   * Giro automático da câmera em volta do personagem, em rad/s.
+   *
+   * É o `autoRotate` do skinview3d, mas orbitando a CÂMERA: o yaw do modelo
+   * continua sendo do host (a mesma regra do `setCamera`).
+   */
+  autoRotateSpeed?: number;
 }
 
 /**
@@ -57,6 +66,7 @@ const DEFAULT_CONFIG = {
   cameraPosition: [0, 1.12, 4.9] as const,
   cameraTarget: [0, 1.02, 0] as const,
   light: "neutral" as const,
+  lightIntensity: 1,
   transparent: true,
   groundShadow: false,
 };
@@ -104,6 +114,9 @@ export class CharacterScene<TScene, TModel, TTexture> {
   private cape: TTexture | null = null;
   private heldItem: TTexture | null = null;
   private armor: ArmorTextureSet<TTexture> | null = null;
+  private nameTag: TTexture | null = null;
+  private layers: Partial<Record<"inner" | "outer", boolean>> = {};
+  private autoRotateSpeed: number;
   private hasSkin = false;
   private hasCape = false;
   private hasHeldItem = false;
@@ -137,6 +150,9 @@ export class CharacterScene<TScene, TModel, TTexture> {
       model: getCharacterModelAsset(options.model ?? "default"),
     };
     this.currentAsset = config.model;
+    this.autoRotateSpeed = Number.isFinite(options.autoRotateSpeed)
+      ? (options.autoRotateSpeed as number)
+      : 0;
     this.scene = adapter.createScene(config);
     this.ready = this.load(config.model).then(() => undefined);
   }
@@ -217,6 +233,10 @@ export class CharacterScene<TScene, TModel, TTexture> {
       if (this.hasCape) this.adapter.setCape(loaded, this.cape);
       if (this.hasHeldItem) this.adapter.setHeldItem?.(loaded, this.heldItem);
       if (this.armor) this.adapter.setArmor?.(loaded, this.armor);
+      if (this.nameTag !== null) this.adapter.setNameTag?.(loaded, this.nameTag);
+      for (const [camada, visivel] of Object.entries(this.layers)) {
+        this.adapter.setLayerVisible?.(loaded, camada as "inner" | "outer", visivel);
+      }
       if (this.selectedClip && reaplicarClipe) {
         const played = this.adapter.playClip(
           this.scene,
@@ -310,6 +330,36 @@ export class CharacterScene<TScene, TModel, TTexture> {
   }
 
   /**
+   * Fundo da cena: `null` limpa, número/string é cor, o resto é textura.
+   *
+   * Uma textura com `mapping` de panorama (ver `loadPanoramaTexture`) vira o
+   * céu 360°; sem o mapping, é uma imagem de fundo comum.
+   */
+  setBackground(background: TTexture | string | number | null): void {
+    if (this.disposed) return;
+    this.adapter.setBackground?.(this.scene, background);
+  }
+
+  /** Nome flutuante acima da cabeça (textura pintada pelo host), ou null. */
+  setNameTag(texture: TTexture | null): void {
+    if (this.disposed) return;
+    this.nameTag = texture;
+    if (this.model) this.adapter.setNameTag?.(this.model, texture);
+  }
+
+  /** Liga/desliga uma camada da pele (interna = base, externa = 2ª camada). */
+  setLayerVisible(layer: "inner" | "outer", visible: boolean): void {
+    if (this.disposed) return;
+    this.layers[layer] = visible;
+    if (this.model) this.adapter.setLayerVisible?.(this.model, layer, visible);
+  }
+
+  /** Giro automático da câmera em volta do personagem (rad/s; 0 desliga). */
+  setAutoRotate(speed: number): void {
+    this.autoRotateSpeed = Number.isFinite(speed) ? speed : 0;
+  }
+
+  /**
    * Move a câmera: um enquadramento pronto (`CAMERA_PRESETS`) ou campos
    * parciais. Adaptadores sem `setCamera` ignoram em silêncio.
    */
@@ -367,6 +417,10 @@ export class CharacterScene<TScene, TModel, TTexture> {
       ? Math.min(0.1, Math.max(0, deltaSeconds))
       : 0;
     this.elapsedSeconds += dt;
+
+    if (this.autoRotateSpeed !== 0) {
+      this.adapter.rotateCamera?.(this.scene, this.autoRotateSpeed * dt);
+    }
 
     this.adapter.update(this.scene, this.model, dt);
     if (this.motion) {

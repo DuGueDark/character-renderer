@@ -341,6 +341,25 @@
         </div>
 
         <div class="campo">
+          <b>Viewer</b> <span class="etiqueta">fundo · nome · camadas · giro</span>
+          <div class="linha">
+            <label>fundo <input type="color" id="fundo-cor" value="#0d1017" /></label>
+            <button id="fundo-panorama">panorama</button>
+            <button id="fundo-limpar">sem fundo</button>
+          </div>
+          <div class="linha">
+            <input id="nome-texto" type="text" value="DzBot" size="8" />
+            <button id="nome-aplicar">aplicar nome</button>
+            <button id="nome-remover">remover nome</button>
+          </div>
+          <div class="checks">
+            <label><input type="checkbox" id="camada-externa" checked /> 2ª camada</label>
+            <label><input type="checkbox" id="camada-interna" checked /> camada base</label>
+            <label><input type="checkbox" id="auto-giro" /> auto-girar</label>
+          </div>
+        </div>
+
+        <div class="campo">
           <span class="etiqueta">O tamanho do canvas é medido pelo CSS: redimensione a janela para ver o <code>ResizeObserver</code> agir.</span>
         </div>
       </section>
@@ -663,6 +682,48 @@
         });
         document.getElementById("item-remover").addEventListener("click", () => {
           handle.setHeldItem(null).then(() => log("item removido", "ok"));
+        });
+
+        /* ── viewer: fundo, nome, camadas e giro ── */
+        document.getElementById("fundo-cor").addEventListener("input", (event) => {
+          handle.setBackground(event.target.value);
+        });
+        document.getElementById("fundo-panorama").addEventListener("click", () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 512;
+          canvas.height = 256;
+          const g = canvas.getContext("2d");
+          const gradiente = g.createLinearGradient(0, 0, 0, 256);
+          gradiente.addColorStop(0, "#050a20");
+          gradiente.addColorStop(0.48, "#5b6bff");
+          gradiente.addColorStop(0.55, "#f5a86b");
+          gradiente.addColorStop(1, "#0b0d13");
+          g.fillStyle = gradiente;
+          g.fillRect(0, 0, 512, 256);
+          handle.setPanorama(canvas.toDataURL("image/png")).then(() => log("panorama aplicado", "ok"));
+        });
+        document.getElementById("fundo-limpar").addEventListener("click", () => {
+          handle.setBackground(null);
+          log("fundo limpo", "ok");
+        });
+        const aplicarNome = () => {
+          const texto = document.getElementById("nome-texto").value;
+          handle.setNameTag(texto || null);
+          log(`nome: ${texto || "(nenhum)"}`, "ok");
+        };
+        document.getElementById("nome-aplicar").addEventListener("click", aplicarNome);
+        document.getElementById("nome-remover").addEventListener("click", () => {
+          handle.setNameTag(null);
+          log("nome removido", "ok");
+        });
+        document.getElementById("camada-externa").addEventListener("change", (event) => {
+          handle.setLayerVisible("outer", event.target.checked);
+        });
+        document.getElementById("camada-interna").addEventListener("change", (event) => {
+          handle.setLayerVisible("inner", event.target.checked);
+        });
+        document.getElementById("auto-giro").addEventListener("change", (event) => {
+          handle.setAutoRotate(event.target.checked ? 0.8 : 0);
         });
 
         /* ── captura ── */

@@ -14,6 +14,8 @@ export interface CharacterSceneConfig {
   cameraPosition: readonly [number, number, number];
   cameraTarget: readonly [number, number, number];
   light: "neutral" | "brand";
+  /** Escala das luzes da cena (1 = o padrão do preset `light`). */
+  lightIntensity: number;
   transparent: boolean;
   /** Desenha a sombra de contato no chão. */
   groundShadow: boolean;
@@ -77,6 +79,30 @@ export interface CharacterSceneAdapter<TScene, TModel, TTexture> {
   setArmor?(model: TModel, armor: ArmorTextureSet<TTexture> | null): void;
   /** Opcional: move a câmera do enquadramento. */
   setCamera?(scene: TScene, config: CharacterCameraConfig): void;
+  /**
+   * Opcional: gira a câmera em torno do alvo atual, em radianos.
+   *
+   * É o `autoRotate` do skinview3d: a câmera orbita o personagem (o yaw do
+   * MODELO continua sendo do host, que é quem o escreve no gancho de quadro).
+   */
+  rotateCamera?(scene: TScene, angle: number): void;
+  /**
+   * Opcional: fundo da cena.
+   *
+   * `null` limpa; número/string é uma cor; o resto é uma textura do host
+   * (com `mapping` de panorama quem manda é ele, ver `loadPanoramaTexture`).
+   */
+  setBackground?(scene: TScene, background: TTexture | string | number | null): void;
+  /** Opcional: nome flutuante acima da cabeça (textura pintada pelo host). */
+  setNameTag?(model: TModel, texture: TTexture | null): void;
+  /**
+   * Opcional: liga/desliga as camadas da pele.
+   *
+   * `inner` é a camada base; `outer` é a 2ª camada (chapéu, jaqueta, mangas e
+   * calças) — a mesma distinção do `SkinObject.setInner/OuterLayerVisible` do
+   * skinview3d.
+   */
+  setLayerVisible?(model: TModel, layer: "inner" | "outer", visible: boolean): void;
   disposeModel(model: TModel): void;
   disposeScene(scene: TScene): void;
   getSceneObjects?(scene: TScene): {

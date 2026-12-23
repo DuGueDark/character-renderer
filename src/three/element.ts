@@ -36,6 +36,11 @@ const OBSERVED_ATTRIBUTES = [
   "clip",
   "motion",
   "paused",
+  "background",
+  "panorama",
+  "nametag",
+  "autorotate",
+  "layers",
 ] as const;
 
 /**
@@ -43,7 +48,8 @@ const OBSERVED_ATTRIBUTES = [
  *
  * Attributes: `model` (classic/slim), `skin` (URL), `cape` (URL), `clip`
  * (idle/idle_sub_1/idle_sub_2/idle_sub_3/interact), `motion` (JSON
- * `CharacterMotion`), `paused`.
+ * `CharacterMotion`), `paused`, `background` (cor), `panorama` (URL 360°),
+ * `nametag` (texto), `autorotate` (rad/s) e `layers` (both/inner/outer/none).
  *
  * Returns `null` outside a browser (no `HTMLElement`/`customElements`), so an
  * SSR import of the browser entry never crashes.
@@ -92,6 +98,15 @@ export function defineCharacterElement(
         skinUrl: this.getAttribute("skin") || null,
         capeUrl: this.getAttribute("cape") || null,
         heldItemUrl: this.getAttribute("item") || null,
+        background: this.getAttribute("background") ?? undefined,
+        panoramaUrl: this.getAttribute("panorama") || undefined,
+        nameTag: this.getAttribute("nametag") || undefined,
+        autoRotateSpeed: this.hasAttribute("autorotate")
+          ? Number(this.getAttribute("autorotate")) || 1
+          : undefined,
+        layers:
+          (this.getAttribute("layers") as MountCharacterOptions["layers"] | null) ??
+          undefined,
         light:
           (this.getAttribute("light") as "neutral" | "brand" | null) ??
           setup.light,
@@ -142,6 +157,18 @@ export function defineCharacterElement(
       } else if (name === "paused") {
         if (value === null) mount.start();
         else mount.stop();
+      } else if (name === "background") {
+        void mount.setBackground(value ?? null).catch((error) => this.#reportError(error));
+      } else if (name === "panorama") {
+        void mount.setPanorama(value || null).catch((error) => this.#reportError(error));
+      } else if (name === "nametag") {
+        mount.setNameTag(value || null);
+      } else if (name === "autorotate") {
+        mount.setAutoRotate(value === null ? 0 : Number(value) || 1);
+      } else if (name === "layers") {
+        const camadas = (value ?? "both") as "both" | "inner" | "outer" | "none";
+        mount.setLayerVisible("inner", camadas === "both" || camadas === "inner");
+        mount.setLayerVisible("outer", camadas === "both" || camadas === "outer");
       }
     }
 

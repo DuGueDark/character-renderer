@@ -17,6 +17,7 @@ interface TexturePort {
   minFilter?: number;
   colorSpace?: string;
   generateMipmaps?: boolean;
+  mapping?: number;
   needsUpdate?: boolean;
   dispose?(): void;
 }
@@ -116,13 +117,59 @@ export function loadCharacterTexture(
   });
 }
 
+/**
+ * A textura de um canvas já pintado (o nome do jogador).
+ *
+ * Quem desenha a letra é o host (DOM); aqui só nasce a textura, com o filtro
+ * de vizinho mais próximo para a fonte pixelada ficar nítida.
+ */
+export function createCanvasTexture(three: unknown, canvas: unknown): TexturePort {
+  const runtime = three as {
+    CanvasTexture?: new (canvas: unknown) => TexturePort;
+    NearestFilter?: number;
+  };
+  if (typeof runtime?.CanvasTexture !== "function") {
+    throw new Error("A instância Three.js fornecida não tem CanvasTexture");
+  }
+  const texture = new runtime.CanvasTexture(canvas);
+  if (runtime.NearestFilter !== undefined) {
+    texture.magFilter = runtime.NearestFilter;
+    texture.minFilter = runtime.NearestFilter;
+  }
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * Uma imagem de fundo em modo PANORAMA (360°, equiretangular).
+ *
+ * É o `loadPanorama` do skinview3d: a mesma textura de imagem, mas com o
+ * `mapping` equiretangular, que é o que faz o Three envolvê-la no céu em vez
+ * de esticá-la atrás da cena. Mipmaps ligados (é uma foto, não pixel art).
+ */
+export function loadPanoramaTexture(
+  three: unknown,
+  url: string,
+  options: CharacterTextureOptions = {},
+): Promise<TexturePort> {
+  return loadCharacterTexture(three, url, {
+    ...options,
+    nearest: options.nearest ?? false,
+    generateMipmaps: options.generateMipmaps ?? true,
+  }).then((texture) => {
+    const mapping = (three as { EquirectangularReflectionMapping?: number })
+      .EquirectangularReflectionMapping;
+    if (mapping !== undefined) texture.mapping = mapping;
+    texture.needsUpdate = true;
+    return texture;
+  });
+}
+
 /** The subset of a GLTF result this package needs. */
 export interface GltfResult {
   scene: unknown;
   animations?: readonly unknown[];
-}
-
-/** The `parse` subset of Three's GLTFLoader. */
+}/** The `parse` subset of Three's GLTFLoader. */
 export interface GltfLoaderPort {
   parse(
     data: ArrayBuffer,

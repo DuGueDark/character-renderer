@@ -9,8 +9,10 @@ import {
   type ThreeSceneContext,
 } from "./three-adapter.js";
 import {
+  createCanvasTexture,
   createGltfModelLoader,
   loadCharacterTexture,
+  loadPanoramaTexture,
   type GltfLoaderConstructor,
 } from "./loaders.js";
 import type {
@@ -58,6 +60,18 @@ export interface MountCharacterOptions {
   /** Sombra de contato no chão. Defaults to `false`. */
   groundShadow?: boolean;
   light?: "neutral" | "brand";
+  /** Escala das luzes (1 = padrão). */
+  lightIntensity?: number;
+  /** Cor de fundo (CSS ou 0xRRGGBB). */
+  background?: string | number;
+  /** Imagem de fundo 360° (equiretangular, 2:1) em vez de cor. */
+  panoramaUrl?: string;
+  /** Nome flutuante acima da cabeça. */
+  nameTag?: string;
+  /** Giro automático da câmera, em rad/s (0 desliga). */
+  autoRotateSpeed?: number;
+  /** Camadas da pele visíveis: as duas (padrão), só a base ou só a 2ª. */
+  layers?: "both" | "inner" | "outer" | "none";
   transparent?: boolean;
   fieldOfView?: number;
   cameraPosition?: readonly [number, number, number];
@@ -96,6 +110,16 @@ export interface CharacterMount {
   setHeldItem(source: string | ThreeTexture | null): Promise<void>;
   /** Load and apply worn armor per slot, or remove all with `null`. */
   setArmor(source: ArmorTextureSet<string | ThreeTexture> | null): Promise<void>;
+  /** Fundo: cor, textura ou `null` (transparente). */
+  setBackground(source: string | number | ThreeTexture | null): Promise<void>;
+  /** Panorama 360° por URL (ou `null` volta para transparente). */
+  setPanorama(url: string | null): Promise<void>;
+  /** Nome flutuante acima da cabeça (ou `null`). */
+  setNameTag(text: string | null): void;
+  /** Liga/desliga uma camada da pele. */
+  setLayerVisible(layer: "inner" | "outer", visible: boolean): void;
+  /** Giro automático da câmera em rad/s (0 desliga). */
+  setAutoRotate(speed: number): void;
   /** Move the camera (a preset name or partial fields). */
   setCamera(config: CameraPreset | CharacterCameraConfig): void;
   /** Swap classic ↔ slim keeping skin, cape, clip and motion. */
@@ -187,6 +211,8 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
   const character = createCharacterScene(adapter, {
     model: options.model,
     light: options.light,
+    lightIntensity: options.lightIntensity,
+    autoRotateSpeed: options.autoRotateSpeed,
     transparent: options.transparent,
     fieldOfView: options.fieldOfView,
     cameraPosition: options.cameraPosition,
@@ -205,12 +231,15 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
   let ownedSkin: ThreeTexture | null = null;
   let ownedCape: ThreeTexture | null = null;
   let ownedHeldItem: ThreeTexture | null = null;
+  let ownedBackground: ThreeTexture | null = null;
+  let ownedNameTag: ThreeTexture | null = null;
   /** Texturas de armadura que ESTE handle carregou (as do host não são nossas). */
   const ownedArmor = new Map<EspacoDeArmadura, ThreeTexture>();
   let skinGeneration = 0;
   let capeGeneration = 0;
   let heldItemGeneration = 0;
   let armorGeneration = 0;
+  let backgroundGeneration = 0;
 
   const reportError = (error: unknown) => {
     try {
@@ -379,6 +408,64 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     for (const [espaco, textura] of carregadas) ownedArmor.set(espaco, textura);
   };
 
+  const setBackground = async (
+    source: string | number | ThreeTexture | null,
+  ): Promise<void> => {
+    ++backgroundGeneration;
+    character.setBackground(source);
+    const previous = ownedBackground;
+    ownedBackground = null;
+    disposeTexture(previous);
+  };
+
+  const setPanorama = async (url: string | null): Promise<void> => {
+    if (url === null) {
+      await setBackground(null);
+      return;
+    }
+    const generation = ++backgroundGeneration;
+    const texture = await loadPanoramaTexture(options.three, url);
+    if (disposed || generation !== backgroundGeneration) {
+      disposeTexture(texture);
+      return;
+    }
+    character.setBackground(texture);
+    const previous = ownedBackground;
+    ownedBackground = texture;
+    disposeTexture(previous);
+  };
+
+  const setNameTag = (text: string | null): void => {
+    if (disposed) return;
+    if (text === null) {
+      character.setNameTag(null);
+      const previous = ownedNameTag;
+      ownedNameTag = null;
+      disposeTexture(previous);
+      return;
+    }
+    const doc = canvas.ownerDocument;
+    if (!doc) return;
+    const texture = createCanvasTexture(options.three, paintNameTag(doc, text));
+    character.setNameTag(texture);
+    const previous = ownedNameTag;
+    ownedNameTag = texture;
+    disposeTexture(previous);
+  };
+
+  const setLayerVisible = (layer: "inner" | "outer", visible: boolean): void => {
+    if (!disposed) character.setLayerVisible(layer, visible);
+  };
+
+  const setAutoRotate = (speed: number): void => {
+    if (!disposed) character.setAutoRotate(speed);
+  };
+
+  const aplicarCamadas = (layers: "both" | "inner" | "outer" | "none"): void => {
+    setLayerVisible("inner", layers === "both" || layers === "inner");
+    setLayerVisible("outer", layers === "both" || layers === "outer");
+  };
+
   resize();
 
   character.ready.then(
@@ -399,6 +486,11 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
   if (options.capeUrl) void setCape(options.capeUrl).catch(reportError);
   if (options.heldItemUrl) void setHeldItem(options.heldItemUrl).catch(reportError);
   if (options.armorUrl) void setArmor(options.armorUrl).catch(reportError);
+  if (options.background !== undefined) void setBackground(options.background).catch(reportError);
+  if (options.panoramaUrl) void setPanorama(options.panoramaUrl).catch(reportError);
+  if (options.nameTag) setNameTag(options.nameTag);
+  if (options.layers) aplicarCamadas(options.layers);
+  if (options.autoRotateSpeed !== undefined) setAutoRotate(options.autoRotateSpeed);
 
   if ((options.autoResize ?? true) && typeof win.ResizeObserver === "function") {
     resizeObserver = new win.ResizeObserver(() => resize());
@@ -416,6 +508,11 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     setCape,
     setHeldItem,
     setArmor,
+    setBackground,
+    setPanorama,
+    setNameTag,
+    setLayerVisible,
+    setAutoRotate,
     setCamera: (config) => character.setCamera(config),
     setModel: (model) => character.setModel(model),
     play: (clip, clipOptions) => character.playAnimation(clip, clipOptions),
@@ -441,12 +538,54 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
       disposeTexture(ownedSkin);
       disposeTexture(ownedCape);
       disposeTexture(ownedHeldItem);
+      disposeTexture(ownedBackground);
+      disposeTexture(ownedNameTag);
       for (const textura of ownedArmor.values()) disposeTexture(textura);
       ownedArmor.clear();
       ownedSkin = null;
       ownedCape = null;
       ownedHeldItem = null;
+      ownedBackground = null;
+      ownedNameTag = null;
       character.dispose();
     },
   };
+}
+
+/**
+ * Pinta o nome num canvas (o texto do `NameTagObject` do skinview3d).
+ *
+ * Fonte: a `Minecraft` do skinview3d se a página a tiver declarado, senão a
+ * monoespaçada do sistema. O fundo é o mesmo `rgba(0,0,0,.25)` deles e as
+ * margens são [topo, direita, baixo, esquerda].
+ */
+function paintNameTag(doc: Document, text: string): HTMLCanvasElement {
+  const margem: [number, number, number, number] = [5, 10, 5, 10];
+  const fonte = '48px "Minecraft", ui-monospace, monospace';
+  const canvas = doc.createElement("canvas");
+  let ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.font = fonte;
+  const metrics = ctx.measureText(text);
+  canvas.width = Math.max(
+    1,
+    Math.ceil(margem[3] + metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight + margem[1]),
+  );
+  canvas.height = Math.max(
+    1,
+    Math.ceil(margem[0] + metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent + margem[2]),
+  );
+  // Redimensionar o canvas zera o contexto: pegar de novo.
+  ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.font = fonte;
+  ctx.fillStyle = "rgba(0,0,0,.25)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "white";
+  ctx.fillText(
+    text,
+    margem[3] + metrics.actualBoundingBoxLeft,
+    margem[0] + metrics.actualBoundingBoxAscent,
+  );
+  return canvas;
 }

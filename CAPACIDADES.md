@@ -172,6 +172,15 @@ Funções puras exportadas para reaproveitar a matemática fora do renderizador:
 - Recusa um namespace Three.js incompatível com mensagem clara (nunca importa
   uma cópia global).
 - `getSceneObjects()` devolve `{ scene, camera, renderer }`.
+- **Fundo do viewer**: cor (`setBackground("#123")`), textura do host ou
+  `null`; e panorama 360° equiretangular (`loadPanoramaTexture`).
+- **Nome flutuante**: um `Sprite` acima da cabeça (`setNameTag`), que segue o
+  osso no espaço do mundo; o texto é pintado pelo host.
+- **Camadas da pele**: `setLayerVisible("inner" | "outer", visível)` — a 2ª
+  camada é identificada pelo sufixo `_Layer` do GLB.
+- **Giro automático**: `rotateCamera` orbita a CÂMERA em volta do alvo (o yaw
+  do modelo continua sendo do host).
+- **Intensidade das luzes**: `lightIntensity` escala as três luzes da cena.
 
 ## 5. Camada de navegador (`./browser`)
 
@@ -185,8 +194,12 @@ Funções puras exportadas para reaproveitar a matemática fora do renderizador:
   carregou são descartadas no `dispose`; as suas não).
 - `setSkin`, `setCape(null)`, `setHeldItem`, `setCamera`, `setModel`, `play`,
   `setMotion`, `resize`, `render`, `capture()` (PNG em data URL), `dispose`.
-- Opções de item na mão (`heldItemUrl`), câmera (`camera`) e sombra
-  (`groundShadow`) direto no `mountCharacter`.
+- **Viewer**: `setBackground`, `setPanorama(url)`, `setNameTag(texto)`,
+  `setLayerVisible(camada, visível)` e `setAutoRotate(rad/s)`.
+- Opções de item na mão (`heldItemUrl`), câmera (`camera`), sombra
+  (`groundShadow`), fundo (`background`/`panoramaUrl`), nome (`nameTag`),
+  camadas (`layers`) e luz (`lightIntensity`, `autoRotateSpeed`) direto no
+  `mountCharacter`.
 - `onReady`, `onError`, `onFrame` para integrar com a UI do host.
 - Exige `canvas` + `three` + (`loadModel` ou `gltfLoader` + `modelBaseUrl`),
   com erro explícito quando falta algo.
@@ -209,7 +222,7 @@ Monta o carregador de modelo que o adaptador espera: download seguro
 standalone já registra `dzbot-character` automaticamente).
 
 - Atributos reativos: `model`, `skin`, `cape`, `item`, `clip`, `motion` (JSON),
-  `paused`.
+  `paused`, `background`, `panorama`, `nametag`, `autorotate`, `layers`.
 - Propriedades/métodos: `mount`, `character`, `play`, `setSkin`, `setCape`,
   `setModel`, `setMotion`.
 - Eventos `character-ready` e `character-error` (bubbles + composed).
