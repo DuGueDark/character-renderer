@@ -210,7 +210,19 @@ try {
     await pagina.select("#item-selecao", "diamond_sword");
     await pagina.waitForFunction(() => window.__itemPronto === "diamond_sword", { timeout: 20000 });
     await pagina.click("#item-equipar-dir");
-    await esperarRegistro("equipado na mão direita");
+    await esperarRegistro("equipado na mão direita (setHeldItem)");
+  });
+
+  await medir("equipar item 3D e o sprite na mão esquerda", async () => {
+    // spyglass_in_hand é um dos poucos modelos de item COM elementos (3D).
+    await pagina.select("#item-selecao", "spyglass_in_hand");
+    await pagina.waitForFunction(() => window.__itemPronto === "spyglass_in_hand", { timeout: 20000 });
+    await pagina.click("#item-equipar-dir");
+    await esperarRegistro("item 'spyglass_in_hand' equipado na mão direita");
+    await pagina.select("#item-selecao", "diamond_sword");
+    await pagina.waitForFunction(() => window.__itemPronto === "diamond_sword", { timeout: 20000 });
+    await pagina.click("#item-equipar-esq");
+    await esperarRegistro("item 'diamond_sword' equipado na mão esquerda");
   });
 
   await medir("equipar armadura nos 4 espaços", async () => {

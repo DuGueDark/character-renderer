@@ -148,15 +148,17 @@ partir do topo, então quem usa UV do jogo (bloco, item, armadura) pede
 
 - `pacote`: um `PacoteDeAssets` (resource pack) para modelos/texturas do jogo.
 - `ponte`: a ponte Three (criada do namespace injetado quando omitida).
-- `personagem`: `{ setArmor?, setHeldItem?, cena?, osso?(nome) }` — o
-  personagem montado, onde as malhas entram e as peças são equipadas.
+- `personagem`: `{ setArmor?, setHeldItem?, cena?, osso?(nome), pontoDaMao?(mao) }`
+  — o personagem montado, onde as malhas entram e as peças são equipadas
+  (`pontoDaMao` devolve a mão no espaço local do osso do braço: o motor não
+  conhece o rig, o host é quem o mede).
 
 | método | o que faz |
 | --- | --- |
 | `obterTextura(referencia, modelo?)` | resolve `#layer0` (precisa do modelo) e carrega do pack, com cache |
 | `texturaDoCaminho(caminho)` | carrega uma textura por caminho já completo |
 | `equiparArmadura({ head, chest, legs, feet })` | carrega `humanoid/<material>.png` (e `humanoid_leggings` nas pernas) e chama `setArmor` |
-| `adicionarItemNaMao(idDoItem, opcoes?)` | resolve modelo + textura; malha no osso do braço, ou `setHeldItem` no item-plano |
+| `adicionarItemNaMao(idDoItem, opcoes?)` | resolve modelo + textura; a pose vem do `display` do modelo (`thirdperson_righthand/lefthand`) num pivô na mão (`pontoDaMao` do host), ou `setHeldItem` no item-plano |
 | `carregarSchematic(bytes, opcoes?)` | `lerSchematic` + profundidade: troca o volume e malha |
 | `malharCena(opcoes?)` | o volume atual → `malharVolume` → `ponte.malhaDaCena` (entra na cena) |
 | `pintarBloco(x, y, z, nome)` / `lerBloco(...)` | o editor de grade pinta e lê o volume |

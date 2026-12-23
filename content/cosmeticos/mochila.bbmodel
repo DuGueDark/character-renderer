@@ -1,41 +1,345 @@
 {
-  "meta": { "format_version": "4.10", "model_format": "java_block" },
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block"
+  },
   "name": "mochila",
-  "resolution": { "width": 16, "height": 16 },
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
   "elements": [
     {
       "uuid": "bolsa",
       "name": "bolsa",
-      "from": [4, 4, 10],
-      "to": [12, 12, 14],
-      "origin": [8, 8, 8],
-      "rotation": [0, 0, 0],
+      "from": [
+        4,
+        4,
+        10
+      ],
+      "to": [
+        12,
+        12,
+        14
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
       "faces": {
-        "down": { "uv": [0, 0, 8, 4], "texture": 0 },
-        "up": { "uv": [0, 0, 8, 4], "texture": 0 },
-        "north": { "uv": [0, 0, 8, 8], "texture": 0 },
-        "south": { "uv": [0, 0, 8, 8], "texture": 0 },
-        "west": { "uv": [0, 0, 4, 8], "texture": 0 },
-        "east": { "uv": [0, 0, 4, 8], "texture": 0 }
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
       }
     },
     {
-      "uuid": "alca",
-      "name": "alca",
-      "from": [6, 12, 11],
-      "to": [10, 14, 13],
-      "origin": [8, 12, 12],
-      "rotation": [0, 0, 0],
+      "uuid": "bolso",
+      "name": "bolso",
+      "from": [
+        5,
+        5,
+        14
+      ],
+      "to": [
+        11,
+        9,
+        15
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
       "faces": {
-        "down": { "uv": [0, 0, 4, 2], "texture": 0 },
-        "up": { "uv": [0, 0, 4, 2], "texture": 0 },
-        "north": { "uv": [0, 0, 4, 2], "texture": 0 },
-        "south": { "uv": [0, 0, 4, 2], "texture": 0 },
-        "west": { "uv": [0, 0, 2, 2], "texture": 0 },
-        "east": { "uv": [0, 0, 2, 2], "texture": 0 }
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "uuid": "alca-esq",
+      "name": "alca-esq",
+      "from": [
+        5,
+        12,
+        9
+      ],
+      "to": [
+        6,
+        14,
+        12
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "uuid": "alca-dir",
+      "name": "alca-dir",
+      "from": [
+        10,
+        12,
+        9
+      ],
+      "to": [
+        11,
+        14,
+        12
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
       }
     }
   ],
-  "outliner": ["bolsa", "alca"],
-  "textures": [{ "name": "mochila.png", "source": "mochila.png" }]
+  "outliner": [
+    "bolsa",
+    "bolso",
+    "alca-esq",
+    "alca-dir"
+  ],
+  "textures": [
+    {
+      "name": "mochila-0.png",
+      "source": "mochila-0.png"
+    }
+  ]
 }

@@ -1,41 +1,345 @@
 {
-  "meta": { "format_version": "4.10", "model_format": "java_block" },
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block"
+  },
   "name": "orelhas",
-  "resolution": { "width": 16, "height": 16 },
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
   "elements": [
     {
-      "uuid": "orelha-esquerda",
-      "name": "orelha-esquerda",
-      "from": [1, 6, 3],
-      "to": [3, 10, 5],
-      "origin": [8, 8, 8],
-      "rotation": [0, 0, -12],
+      "uuid": "orelha-esq-externa",
+      "name": "orelha-esq-externa",
+      "from": [
+        0.5,
+        6,
+        2.5
+      ],
+      "to": [
+        3,
+        11,
+        5
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        -12
+      ],
       "faces": {
-        "down": { "uv": [0, 0, 2, 2], "texture": 0 },
-        "up": { "uv": [0, 0, 2, 2], "texture": 0 },
-        "north": { "uv": [0, 0, 2, 4], "texture": 0 },
-        "south": { "uv": [0, 0, 2, 4], "texture": 0 },
-        "west": { "uv": [0, 0, 2, 4], "texture": 0 },
-        "east": { "uv": [0, 0, 2, 4], "texture": 0 }
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
       }
     },
     {
-      "uuid": "orelha-direita",
-      "name": "orelha-direita",
-      "from": [13, 6, 3],
-      "to": [15, 10, 5],
-      "origin": [8, 8, 8],
-      "rotation": [0, 0, 12],
+      "uuid": "orelha-esq-interna",
+      "name": "orelha-esq-interna",
+      "from": [
+        1,
+        7,
+        2
+      ],
+      "to": [
+        2.5,
+        10,
+        3
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        -12
+      ],
       "faces": {
-        "down": { "uv": [0, 0, 2, 2], "texture": 0 },
-        "up": { "uv": [0, 0, 2, 2], "texture": 0 },
-        "north": { "uv": [0, 0, 2, 4], "texture": 0 },
-        "south": { "uv": [0, 0, 2, 4], "texture": 0 },
-        "west": { "uv": [0, 0, 2, 4], "texture": 0 },
-        "east": { "uv": [0, 0, 2, 4], "texture": 0 }
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "uuid": "orelha-dir-externa",
+      "name": "orelha-dir-externa",
+      "from": [
+        13,
+        6,
+        2.5
+      ],
+      "to": [
+        15.5,
+        11,
+        5
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "uuid": "orelha-dir-interna",
+      "name": "orelha-dir-interna",
+      "from": [
+        13.5,
+        7,
+        2
+      ],
+      "to": [
+        15,
+        10,
+        3
+      ],
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        12
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
       }
     }
   ],
-  "outliner": ["orelha-esquerda", "orelha-direita"],
-  "textures": [{ "name": "orelhas.png", "source": "orelhas.png" }]
+  "outliner": [
+    "orelha-esq-externa",
+    "orelha-esq-interna",
+    "orelha-dir-externa",
+    "orelha-dir-interna"
+  ],
+  "textures": [
+    {
+      "name": "orelhas-0.png",
+      "source": "orelhas-0.png"
+    }
+  ]
 }

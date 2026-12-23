@@ -419,6 +419,25 @@
           })
         : undefined;
 
+      /*
+       * A mão é o fim do braço: a caixa do osso dá o membro inteiro, e o
+       * ponto é convertido para o espaço LOCAL do osso (o motor não conhece
+       * o rig, quem o mediu é o host).
+       */
+      function pontoDaMaoNoOsso(mao) {
+        const braco = cena.getObjectByName(mao === "esquerda" ? "Left_Arm" : "Right_Arm");
+        if (!braco) return null;
+        braco.updateWorldMatrix(true, true);
+        const caixa = new THREE.Box3().setFromObject(braco);
+        const ponto = new THREE.Vector3(
+          (caixa.min.x + caixa.max.x) / 2,
+          caixa.min.y + (caixa.max.y - caixa.min.y) * 0.06,
+          (caixa.min.z + caixa.max.z) / 2,
+        );
+        braco.worldToLocal(ponto);
+        return [ponto.x, ponto.y, ponto.z];
+      }
+
       /* ── o motor de authoring ─────────────────────────────────── */
       motor = criarMotorDeAuthoring({
         three: THREE,
@@ -428,6 +447,12 @@
         personagem: {
           cena,
           osso: (nome) => cena.getObjectByName(nome) ?? null,
+          /*
+           * A mão é o fim do braço: a caixa do osso dá o membro inteiro, e o
+           * ponto é convertido para o espaço LOCAL do osso (o motor não
+           * conhece o rig, quem o mediu é o host).
+           */
+          pontoDaMao: (mao) => pontoDaMaoNoOsso(mao),
           setArmor: (armadura) => handle.setArmor(armadura),
           setHeldItem: (textura) => handle.setHeldItem(textura),
         },
@@ -462,7 +487,17 @@
         g.fillRect(0, 0, 16, 2);
         return canvas;
       }
-      // A cor de cada cosmético do conteúdo (as texturas são geradas).
+      // Texturas reais do jogo por cosmético (índice do modelo → caminho).
+      const TEXTURAS_DE_COSMETICO = {
+        chapeu: ["item/leather_helmet"],
+        asas: ["item/elytra"],
+        orelhas: ["item/leather"],
+        cauda: ["item/leather"],
+        capa: ["block/red_wool"],
+        oculos: ["block/glass", "block/black_concrete"],
+        mochila: ["item/bundle"],
+      };
+      // A cor de cada cosmético do conteúdo (quando não há pack/textura).
       const CORES_DE_COSMETICO = {
         chapeu: "#2b2f3a",
         asas: "#8ea2ff",
@@ -773,13 +808,19 @@
         }
       }
 
-      function texturaParaCosmetico(cosmetico, indice) {
+      async function texturaParaCosmetico(cosmetico, indice) {
         if (texturaDoCosmetico && indice === 0) return texturaDoCosmetico;
         const origem = cosmetico.texturas[indice]?.origem;
         if (origem && origem.startsWith("data:")) return ponte.texturaDeUrl(origem, { flipY: false });
-        return Promise.resolve(
-          ponte.texturaDeCanvas(canvasDaCor(`${cosmetico.id}-${indice}`, CORES_DE_COSMETICO[cosmetico.id])),
-        );
+        const doJogo = TEXTURAS_DE_COSMETICO[cosmetico.id]?.[indice];
+        if (doJogo && temPack) {
+          try {
+            return await motor.obterTextura(doJogo);
+          } catch {
+            // cai na cor gerada abaixo
+          }
+        }
+        return ponte.texturaDeCanvas(canvasDaCor(`${cosmetico.id}-${indice}`, CORES_DE_COSMETICO[cosmetico.id]));
       }
 
       async function equiparCosmetico(id) {
@@ -791,10 +832,14 @@
         const cosmetico = await motor.obter("cosmetico", id);
         const osso = cena.getObjectByName(OSSO_DA_CENA[cosmetico.osso] ?? "Head");
         if (!osso) throw new Error(`o osso ${cosmetico.osso} não existe no rig`);
+        const total =
+          Math.max(
+            cosmetico.texturas.length,
+            TEXTURAS_DE_COSMETICO[cosmetico.id]?.length ?? 0,
+            1,
+          );
         const texturas = await Promise.all(
-          (cosmetico.texturas.length > 0 ? cosmetico.texturas : [null]).map((_, indice) =>
-            texturaParaCosmetico(cosmetico, indice),
-          ),
+          Array.from({ length: total }, (_, indice) => texturaParaCosmetico(cosmetico, indice)),
         );
         const grupo = ponte.cosmeticoNoOsso(osso, cosmetico, texturas);
         gruposDeCosmeticos.set(id, grupo);
@@ -1022,7 +1067,7 @@
                 }
               : {}),
           });
-          if (resultado.malha) malhasNaMao.push(resultado.malha);
+          if (resultado.pivo ?? resultado.malha) malhasNaMao.push(resultado.pivo ?? resultado.malha);
           anotar(
             `item '${itemSelecionado.id}' equipado na mão ${mao}${resultado.naMaoDoPersonagem ? " (setHeldItem)" : ""}`,
           );
@@ -1545,6 +1590,9 @@
         equiparCosmetico,
         removerCosmetico,
         osso: (nome) => cena.getObjectByName(nome),
+        pontoDaMao: (mao) => pontoDaMaoNoOsso(mao),
+        malhasNaMao: () => malhasNaMao,
+        itemSolto: () => malhaDoItemSolto,
         caixaDe: (objeto) => {
           const caixa = new THREE.Box3().setFromObject(objeto);
           return { min: caixa.min.toArray(), max: caixa.max.toArray() };

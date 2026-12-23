@@ -48,6 +48,13 @@ export interface PersonagemDeAuthoring {
   cena?: ObjetoDaCena;
   /** Um osso do rig pelo nome (`Head`, `Right_Arm`, `Left_Arm`…). */
   osso?(nome: string): ObjetoDaCena | null;
+  /**
+   * Onde fica a mão, no espaço LOCAL do osso do braço.
+   *
+   * O motor não conhece o rig do host; quem mediu o membro (a caixa do osso)
+   * é quem sabe. Sem isto, a mão é estimada no fim do braço.
+   */
+  pontoDaMao?(mao: "direita" | "esquerda"): [number, number, number] | null;
 }
 
 export interface OpcoesDoAuthoring extends OpcoesDoMotor {
@@ -85,8 +92,10 @@ export interface ItemNaMao {
   modelo: ModeloResolvido;
   textura: TexturaDoMotor;
   quads: QuadDaCaixa[];
-  /** A malha presa ao osso (null quando foi para o `setHeldItem`). */
+  /** A malha do modelo (null quando foi para o `setHeldItem`). */
   malha: ObjetoDaCena | null;
+  /** O pivô preso ao osso (o que se remove para desequipar). */
+  pivo: ObjetoDaCena | null;
   /** O modelo não tem elementos: é sprite 2D. */
   plano: boolean;
   /** O item foi entregue ao `setHeldItem` do personagem. */
@@ -360,7 +369,15 @@ export class MotorDeAuthoring extends MinecraftEngine {
 
     if (quadsFinais.length === 0) {
       await this.personagem?.setHeldItem?.(textura);
-      return { modelo, textura, quads: quadsFinais, malha: null, plano, naMaoDoPersonagem: true };
+      return {
+        modelo,
+        textura,
+        quads: quadsFinais,
+        malha: null,
+        pivo: null,
+        plano,
+        naMaoDoPersonagem: true,
+      };
     }
 
     const mao = opcoes.mao ?? "direita";
@@ -374,17 +391,55 @@ export class MotorDeAuthoring extends MinecraftEngine {
       { nome: `ItemNaMao_${idDoItem}`, ladoDuplo: true },
     );
     const espelho = mao === "esquerda" ? -1 : 1;
-    const posicao = opcoes.posicao ?? [0.05 * espelho, -0.62, -0.25];
-    const rotacao = opcoes.rotacao ?? [-0.35, 0, 0.35 * espelho];
-    const escala = opcoes.escala ?? 0.7;
-    malha.position.set(...posicao);
-    malha.rotation.set(...rotacao);
-    malha.scale.set(escala, escala, escala);
+    /*
+     * A pose do item vem do `display` do PRÓPRIO modelo do jogo
+     * (thirdperson_righthand/lefthand), aplicada num pivô na mão, com o
+     * modelo centrado (−0,5) como o ItemRenderer do vanilla faz. Nada de
+     * posição escolhida a dedo: os números são os do jogo.
+     */
+    const contexto = `thirdperson_${mao === "esquerda" ? "lefthand" : "righthand"}`;
+    const outroContexto = `thirdperson_${mao === "esquerda" ? "righthand" : "lefthand"}`;
+    const display =
+      modelo.display[contexto] ??
+      modelo.display[outroContexto] ??
+      modelo.display.gui ?? {
+        rotacao: [0, 0, 0] as [number, number, number],
+        translacao: [0, 0, 0] as [number, number, number],
+        escala: [1, 1, 1] as [number, number, number],
+      };
+
+    const pivo = this.ponte.malhaDeQuads([], {}, { nome: `Pivo_${idDoItem}_${mao}` });
+    const pontoDaMao = this.personagem?.pontoDaMao?.(mao) ?? [0.06 * espelho, -1.35, 0];
+    pivo.position.set(
+      opcoes.posicao?.[0] ?? pontoDaMao[0] + display.translacao[0] / 16,
+      opcoes.posicao?.[1] ?? pontoDaMao[1] + display.translacao[1] / 16,
+      opcoes.posicao?.[2] ?? pontoDaMao[2] + display.translacao[2] / 16,
+    );
+    pivo.rotation.set(
+      (opcoes.rotacao?.[0] ?? display.rotacao[0]) * (Math.PI / 180),
+      (opcoes.rotacao?.[1] ?? display.rotacao[1]) * (Math.PI / 180),
+      (opcoes.rotacao?.[2] ?? display.rotacao[2]) * (Math.PI / 180),
+    );
+    pivo.scale.set(
+      opcoes.escala ?? display.escala[0],
+      opcoes.escala ?? display.escala[1],
+      opcoes.escala ?? display.escala[2],
+    );
+    malha.position.set(-0.5, -0.5, -0.5);
+    pivo.add(malha);
 
     const osso = this.personagem?.osso?.(mao === "esquerda" ? "Left_Arm" : "Right_Arm");
-    osso?.add(malha);
+    osso?.add(pivo);
 
-    return { modelo, textura, quads: quadsFinais, malha, plano, naMaoDoPersonagem: false };
+    return {
+      modelo,
+      textura,
+      quads: quadsFinais,
+      malha,
+      pivo,
+      plano,
+      naMaoDoPersonagem: false,
+    };
   }
 
   /**
