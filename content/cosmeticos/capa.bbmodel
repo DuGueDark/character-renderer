@@ -1,25 +1,102 @@
 {
-  "meta": { "format_version": "4.10", "model_format": "java_block" },
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block"
+  },
   "name": "capa",
-  "resolution": { "width": 16, "height": 16 },
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
   "elements": [
     {
       "uuid": "pano",
       "name": "pano",
-      "from": [1, 0, 0],
-      "to": [15, 20, 1],
-      "origin": [8, 20, 0],
-      "rotation": [8, 0, 0],
+      "from": [
+        -1,
+        0,
+        0
+      ],
+      "to": [
+        17,
+        20,
+        1
+      ],
+      "origin": [
+        8,
+        20,
+        0
+      ],
+      "rotation": [
+        8,
+        0,
+        0
+      ],
       "faces": {
-        "down": { "uv": [1, 19, 15, 20], "texture": 0 },
-        "up": { "uv": [1, 0, 15, 1], "texture": 0 },
-        "north": { "uv": [1, 0, 15, 20], "texture": 0 },
-        "south": { "uv": [1, 0, 15, 20], "texture": 0 },
-        "west": { "uv": [0, 0, 1, 20], "texture": 0 },
-        "east": { "uv": [15, 0, 16, 20], "texture": 0 }
+        "down": {
+          "uv": [
+            1,
+            19,
+            15,
+            20
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            0,
+            15,
+            1
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            1,
+            0,
+            15,
+            20
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            0,
+            15,
+            20
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            1,
+            20
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            15,
+            0,
+            16,
+            20
+          ],
+          "texture": 0
+        }
       }
     }
   ],
-  "outliner": ["pano"],
-  "textures": [{ "name": "capa.png", "source": "capa.png" }]
+  "outliner": [
+    "pano"
+  ],
+  "textures": [
+    {
+      "name": "capa.png",
+      "source": "capa.png"
+    }
+  ]
 }

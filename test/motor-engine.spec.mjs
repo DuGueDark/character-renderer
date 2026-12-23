@@ -185,7 +185,7 @@ test("o pacote content/ carrega inteiro pelo manifesto (conteúdo próprio)", as
   assert.equal(chapeu.texturas.length, 1);
   const asas = await motor.obter("cosmetico", "asas");
   assert.equal(asas.osso, "back");
-  assert.equal(asas.elementos.length, 2);
+  assert.equal(asas.elementos.length, 3, "duas asas + o centro");
 
   const cena = await motor.obter("cena", "exemplo");
   assert.equal(cena.id, "exemplo");

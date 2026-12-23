@@ -184,6 +184,29 @@ test("a textura é resolvida pela indireção #chave", () => {
   assert.equal(resolverTextura(resolvido, "#nada"), null);
 });
 
+test("a textura em objeto do 26.x vira o caminho do sprite", () => {
+  const resolvido = resolverModelo("block/glass", {
+    "minecraft:block/glass": {
+      textures: { all: { sprite: "minecraft:block/glass", force_translucent: true } },
+      elements: [
+        {
+          from: [0, 0, 0],
+          to: [16, 16, 16],
+          faces: { up: { texture: "#all" } },
+        },
+      ],
+    },
+  });
+  assert.equal(resolvido.texturas.all, "minecraft:block/glass");
+  assert.equal(resolverTextura(resolvido, "#all"), "minecraft:block/glass");
+  assert.equal(quadsDoModelo(resolvido).length, 1);
+});
+
+test("uma textura sem sprite é ausência, não exceção", () => {
+  const resolvido = resolverModelo("x", { "minecraft:x": { textures: { a: { estranho: true } } } });
+  assert.equal(resolverTextura(resolvido, "#a"), null);
+});
+
 test("os elementos do modelo viram quads", () => {
   const resolvido = resolverModelo("bloco/x", {
     "minecraft:bloco/x": {

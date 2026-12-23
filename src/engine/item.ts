@@ -19,10 +19,21 @@ import {
   type QuadDaCaixa,
 } from "./modelo.js";
 
+/**
+ * Uma textura no JSON do modelo.
+ *
+ * Desde o 26.x o jogo também escreve um OBJETO com o caminho dentro de
+ * `sprite` (mais sinalizadores, como `force_translucent`). Quem só desenha
+ * precisa do caminho; o resto é ignorado.
+ */
+export type TexturaDoModeloJson =
+  | string
+  | { sprite?: string; force_translucent?: boolean };
+
 /** O JSON de um modelo, como o resource pack o escreve. */
 export interface ModeloJson {
   parent?: string;
-  textures?: Record<string, string>;
+  textures?: Record<string, TexturaDoModeloJson>;
   elements?: unknown[];
   display?: Record<string, TransformacaoDeDisplayJson>;
   gui_light?: "front" | "side";
@@ -170,7 +181,15 @@ export function resolverModelo(
   let elementos: ElementoDaCaixa[] = [];
   let guiLight: "front" | "side" | undefined;
   for (const { id: idDoModelo, modelo } of cadeia) {
-    Object.assign(texturas, modelo.textures ?? {});
+    /*
+     * A textura pode vir como texto ou como objeto `{ sprite }` (26.x). O
+     * valor resolvido é sempre o caminho: um objeto vazando para o
+     * `resolverTextura` quebra com "startsWith is not a function".
+     */
+    for (const [chave, valor] of Object.entries(modelo.textures ?? {})) {
+      const caminho = typeof valor === "string" ? valor : valor?.sprite;
+      if (typeof caminho === "string") texturas[chave] = caminho;
+    }
     Object.assign(display, lerDisplay(modelo.display, idDoModelo));
     if (elementos.length === 0 && modelo.elements !== undefined) {
       elementos = modelo.elements.map((elemento, indice) => lerElemento(elemento, indice, idDoModelo));
@@ -200,7 +219,9 @@ export function resolverTextura(modelo: ModeloResolvido, chave: string): string 
   while (atual !== undefined && atual.startsWith("#")) {
     if (vistos.has(atual)) return null;
     vistos.add(atual);
-    atual = modelo.texturas[atual.slice(1)];
+    const proxima: unknown = modelo.texturas[atual.slice(1)];
+    // Um valor que não é texto (objeto do 26.x que escapou) encerra a busca.
+    atual = typeof proxima === "string" ? proxima : undefined;
   }
   if (atual === undefined) return null;
   return normalizarId(atual);

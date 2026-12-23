@@ -1,6 +1,6 @@
 {
   "name": "@duguedark/character-renderer",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Reusable, adapter-driven Minecraft character scenes for any host: vanilla pose math, clip playback, skin/cape, and a Three.js adapter that runs in Node or straight in the browser.",
   "license": "MIT",
   "author": "DuGueDark",

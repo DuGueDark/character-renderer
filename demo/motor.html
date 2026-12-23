@@ -447,19 +447,31 @@
         for (let i = 0; i < nome.length; i += 1) hash = (hash * 31 + nome.charCodeAt(i)) >>> 0;
         return hash % 360;
       }
-      function canvasDaCor(nome) {
+      function canvasDaCor(nome, base) {
         const canvas = document.createElement("canvas");
         canvas.width = 16;
         canvas.height = 16;
         const g = canvas.getContext("2d");
-        g.fillStyle = `hsl(${matiz(nome)} 45% 45%)`;
+        g.fillStyle = base ?? `hsl(${matiz(nome)} 45% 45%)`;
         g.fillRect(0, 0, 16, 16);
-        g.fillStyle = `hsl(${matiz(nome)} 45% 34%)`;
+        g.fillStyle = "rgba(0,0,0,0.18)";
         for (let y = 0; y < 16; y += 4) {
           for (let x = (y / 4) % 2 === 0 ? 0 : 2; x < 16; x += 4) g.fillRect(x, y, 2, 2);
         }
+        g.fillStyle = "rgba(255,255,255,0.12)";
+        g.fillRect(0, 0, 16, 2);
         return canvas;
       }
+      // A cor de cada cosmético do conteúdo (as texturas são geradas).
+      const CORES_DE_COSMETICO = {
+        chapeu: "#2b2f3a",
+        asas: "#8ea2ff",
+        orelhas: "#a9714b",
+        cauda: "#a9714b",
+        capa: "#b91c1c",
+        oculos: "#111827",
+        mochila: "#8b5e34",
+      };
       const texturaDeCor = (nome) => ponte.texturaDeCanvas(canvasDaCor(nome));
 
       // Cores legíveis para os blocos comuns; o resto sai do hash do nome.
@@ -765,7 +777,9 @@
         if (texturaDoCosmetico && indice === 0) return texturaDoCosmetico;
         const origem = cosmetico.texturas[indice]?.origem;
         if (origem && origem.startsWith("data:")) return ponte.texturaDeUrl(origem, { flipY: false });
-        return Promise.resolve(texturaDeCor(`${cosmetico.id}-${indice}`));
+        return Promise.resolve(
+          ponte.texturaDeCanvas(canvasDaCor(`${cosmetico.id}-${indice}`, CORES_DE_COSMETICO[cosmetico.id])),
+        );
       }
 
       async function equiparCosmetico(id) {
@@ -851,6 +865,22 @@
           porId("cos-erro").textContent = erro.message;
         }
       });
+      // Os campos do editor ajustam o cosmético equipado ao vivo.
+      for (const campo of ["cos-ox", "cos-oy", "cos-oz", "cos-rx", "cos-ry", "cos-rz", "cos-escala"]) {
+        porId(campo).addEventListener("input", () => {
+          const grupo = gruposDeCosmeticos.get(porId("cos-id").value.trim());
+          if (!grupo) return;
+          grupo.position.set(numero("cos-ox") / 16, numero("cos-oy") / 16, numero("cos-oz") / 16);
+          grupo.rotation.set(
+            (numero("cos-rx") * Math.PI) / 180,
+            (numero("cos-ry") * Math.PI) / 180,
+            (numero("cos-rz") * Math.PI) / 180,
+          );
+          const escala = numero("cos-escala") || 1;
+          grupo.scale.set(escala, escala, escala);
+        });
+      }
+
       porId("cos-remover").addEventListener("click", () => {
         const id = porId("cos-id").value.trim();
         if (id) removerCosmetico(id);
@@ -1142,7 +1172,10 @@
           malhaDoBloco.scale.set(0.55, 0.55, 0.55);
           cena.add(malhaDoBloco);
           blocoSelecionado = `minecraft:${id}`;
-          porId("bloco-info").textContent = `${id} · ${quads.length} quads`;
+          porId("bloco-info").textContent =
+            quads.length > 0
+              ? `${id} · ${quads.length} quads`
+              : `${id} · sem geometria no modelo (o jogo desenha este bloco por outro caminho)`;
           atualizarSeletorDaCena();
           anotar(`bloco '${id}' carregado`);
         } catch (erro) {
@@ -1508,6 +1541,14 @@
           return total;
         },
         pintar: (x, y, z, nome) => motor.pintarBloco(x, y, z, nome),
+        gruposDeCosmeticos,
+        equiparCosmetico,
+        removerCosmetico,
+        osso: (nome) => cena.getObjectByName(nome),
+        caixaDe: (objeto) => {
+          const caixa = new THREE.Box3().setFromObject(objeto);
+          return { min: caixa.min.toArray(), max: caixa.max.toArray() };
+        },
         desenharGrade,
         salvarCena: (id) => motor.salvarCena(id ?? "medicao"),
         malharCena: () => malharCenaComFallback({ posicao: posicaoDaCena(motor.volumeDaCena) }),

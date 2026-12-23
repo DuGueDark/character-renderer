@@ -5,9 +5,9 @@
   "nome": "Orelhas",
   "osso": "head",
   "offset": [
+    -8,
     0,
-    0,
-    0
+    -4
   ],
   "rotacao": [
     0,

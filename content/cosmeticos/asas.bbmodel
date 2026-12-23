@@ -1,183 +1,57 @@
 {
-  "meta": {
-    "format_version": "4.10",
-    "model_format": "java_block"
-  },
+  "meta": { "format_version": "4.10", "model_format": "java_block" },
   "name": "asas",
-  "resolution": {
-    "width": 16,
-    "height": 16
-  },
+  "resolution": { "width": 16, "height": 16 },
   "elements": [
     {
       "uuid": "asa-esquerda",
       "name": "asa-esquerda",
-      "from": [
-        1,
-        8,
-        -1
-      ],
-      "to": [
-        2,
-        14,
-        -10
-      ],
-      "origin": [
-        0,
-        8,
-        0
-      ],
-      "rotation": [
-        0,
-        -20,
-        -30
-      ],
+      "from": [-4, 5, 0],
+      "to": [7, 15, 1],
+      "origin": [8, 8, 8],
+      "rotation": [0, 8, 0],
       "faces": {
-        "down": {
-          "uv": [
-            0,
-            0,
-            9,
-            1
-          ],
-          "texture": 0
-        },
-        "up": {
-          "uv": [
-            0,
-            0,
-            9,
-            1
-          ],
-          "texture": 0
-        },
-        "north": {
-          "uv": [
-            0,
-            0,
-            9,
-            6
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            0,
-            0,
-            9,
-            6
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            1,
-            6
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            1,
-            6
-          ],
-          "texture": 0
-        }
+        "down": { "uv": [0, 0, 11, 1], "texture": 0 },
+        "up": { "uv": [0, 0, 11, 1], "texture": 0 },
+        "north": { "uv": [0, 0, 11, 10], "texture": 0 },
+        "south": { "uv": [0, 0, 11, 10], "texture": 0 },
+        "west": { "uv": [0, 0, 1, 10], "texture": 0 },
+        "east": { "uv": [0, 0, 1, 10], "texture": 0 }
       }
     },
     {
       "uuid": "asa-direita",
       "name": "asa-direita",
-      "from": [
-        -2,
-        8,
-        -1
-      ],
-      "to": [
-        -1,
-        14,
-        -10
-      ],
-      "origin": [
-        0,
-        8,
-        0
-      ],
-      "rotation": [
-        0,
-        20,
-        30
-      ],
+      "from": [9, 5, 0],
+      "to": [20, 15, 1],
+      "origin": [8, 8, 8],
+      "rotation": [0, -8, 0],
       "faces": {
-        "down": {
-          "uv": [
-            0,
-            0,
-            9,
-            1
-          ],
-          "texture": 0
-        },
-        "up": {
-          "uv": [
-            0,
-            0,
-            9,
-            1
-          ],
-          "texture": 0
-        },
-        "north": {
-          "uv": [
-            0,
-            0,
-            9,
-            6
-          ],
-          "texture": 0
-        },
-        "south": {
-          "uv": [
-            0,
-            0,
-            9,
-            6
-          ],
-          "texture": 0
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            1,
-            6
-          ],
-          "texture": 0
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            1,
-            6
-          ],
-          "texture": 0
-        }
+        "down": { "uv": [0, 0, 11, 1], "texture": 0 },
+        "up": { "uv": [0, 0, 11, 1], "texture": 0 },
+        "north": { "uv": [0, 0, 11, 10], "texture": 0 },
+        "south": { "uv": [0, 0, 11, 10], "texture": 0 },
+        "west": { "uv": [0, 0, 1, 10], "texture": 0 },
+        "east": { "uv": [0, 0, 1, 10], "texture": 0 }
+      }
+    },
+    {
+      "uuid": "centro",
+      "name": "centro",
+      "from": [7, 9, 0],
+      "to": [9, 13, 1],
+      "origin": [8, 8, 8],
+      "rotation": [0, 0, 0],
+      "faces": {
+        "down": { "uv": [0, 0, 2, 1], "texture": 0 },
+        "up": { "uv": [0, 0, 2, 1], "texture": 0 },
+        "north": { "uv": [0, 0, 2, 4], "texture": 0 },
+        "south": { "uv": [0, 0, 2, 4], "texture": 0 },
+        "west": { "uv": [0, 0, 1, 4], "texture": 0 },
+        "east": { "uv": [0, 0, 1, 4], "texture": 0 }
       }
     }
   ],
-  "outliner": [
-    "asa-esquerda",
-    "asa-direita"
-  ],
-  "textures": [
-    {
-      "name": "asas.png",
-      "source": "asas.png"
-    }
-  ]
+  "outliner": ["asa-esquerda", "asa-direita", "centro"],
+  "textures": [{ "name": "asas.png", "source": "asas.png" }]
 }
