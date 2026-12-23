@@ -495,6 +495,15 @@ test("a textura de reserva cobre uma textura que o pack não tem", async () => {
   assert.equal(resultado.texturas["nao-existe"].reserva, "nao-existe");
 });
 
+test("o teto de blocos recusa uma cena grande antes de malhar", async () => {
+  const { motor } = motorFalso();
+  motor.definirVolumeDaCena(volumeVazio([4, 4, 4]));
+  await assert.rejects(
+    () => motor.malharCena({ limiteDeBlocos: 10 }),
+    (erro) => erro.codigo === "CENA_GRANDE_DEMAIS" && /64/.test(erro.message),
+  );
+});
+
 test("pintar e ler um bloco do volume", () => {
   const { motor } = motorFalso();
   motor.definirVolumeDaCena(volumeVazio([4, 4, 4]));

@@ -104,6 +104,14 @@ export interface OpcoesDaMalhaDaCena {
   adicionarNaCena?: boolean;
   /** Posição do grupo na cena. */
   posicao?: [number, number, number];
+  /**
+   * Teto de blocos do volume a malhar.
+   *
+   * Uma cena enorme vira milhões de quads em arrays JS e trava a aba (ou
+   * estoura a memória) antes de desenhar qualquer coisa. Com o teto, a recusa
+   * é um erro claro e a tela pode mostrar o volume em 2D mesmo assim.
+   */
+  limiteDeBlocos?: number;
 }
 
 export interface CenaMalhada {
@@ -430,6 +438,15 @@ export class MotorDeAuthoring extends MinecraftEngine {
    * (o demo troca a textura por cor quando o pack não tem o arquivo).
    */
   async malharCena(opcoes: OpcoesDaMalhaDaCena = {}): Promise<CenaMalhada> {
+    const [largura, altura, profundidade] = this.volume.tamanho;
+    const total = largura * altura * profundidade;
+    if (opcoes.limiteDeBlocos !== undefined && total > opcoes.limiteDeBlocos) {
+      throw new ErroDoMotor(
+        "CENA_GRANDE_DEMAIS",
+        `a cena tem ${total} blocos (${largura}×${altura}×${profundidade}) e o limite é ${opcoes.limiteDeBlocos}`,
+        { campo: "volume" },
+      );
+    }
     const quadsDoBloco = opcoes.quadsDoBloco ?? ((nome: string) => this.quadsDoBlocoDoPack(nome));
     const porIndice = new Map<number, QuadDaCaixa[]>();
     for (let indice = 1; indice < this.volume.paleta.length; indice += 1) {

@@ -364,11 +364,14 @@
         groundShadow: true,
         nameTag: "DzBot",
         onFrame: (dt) => {
+          // Um dt gigante (aba oculta, GC) faz a animação "correr" e varrer
+          // eventos demais de uma vez; o passo é limitado.
+          const passo = Math.min(dt, 0.1);
           if (motor) {
-            quadro = motor.animacoes.avancar(dt);
+            quadro = motor.animacoes.avancar(passo);
             for (const evento of quadro.eventos) anotar(`evento: ${evento.nome} (camada ${evento.camada})`);
           }
-          girar(dt);
+          girar(passo);
         },
       });
       await handle.ready;
@@ -474,7 +477,20 @@
         "minecraft:diamond_block": "#5fe0d0",
         "minecraft:iron_block": "#d8d8d8",
       };
-      const corDoBloco = (nome) => CORES_CONHECIDAS[nome] ?? `hsl(${matiz(nome)} 55% 48%)`;
+      function hexParaRgb(hex) {
+        const valor = Number.parseInt(hex.slice(1), 16);
+        return [(valor >> 16) & 255, (valor >> 8) & 255, valor & 255];
+      }
+      function hslParaRgb(h, sat, luz) {
+        const s = sat / 100;
+        const l = luz / 100;
+        const k = (n) => (n + h / 30) % 12;
+        const a = s * Math.min(l, 1 - l);
+        const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+        return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+      }
+      const corRgbDoBloco = (nome) =>
+        CORES_CONHECIDAS[nome] ? hexParaRgb(CORES_CONHECIDAS[nome]) : hslParaRgb(matiz(nome), 55, 48);
 
       const cuboPlaceholder = (textura) =>
         quadsDoElemento({
@@ -841,6 +857,21 @@
       });
 
       /* ── itens ──────────────────────────────────────────────── */
+      /*
+       * Trocar a prévia só removendo da cena deixa a geometria e o material
+       * na memória (na GPU também): com centenas de itens a aba incha.
+       */
+      function descartar(objeto) {
+        if (!objeto) return;
+        cena.remove(objeto);
+        objeto.traverse?.((filho) => {
+          filho.geometry?.dispose?.();
+          const material = filho.material;
+          if (Array.isArray(material)) material.forEach((m) => m.dispose?.());
+          else material?.dispose?.();
+        });
+      }
+
       let itemSelecionado = null;
       let malhaDoItemSolto = null;
       let malhasNaMao = [];
@@ -860,10 +891,8 @@
       async function carregarItem(id) {
         porId("item-erro").textContent = "";
         itemSelecionado = id;
-        if (malhaDoItemSolto) {
-          cena.remove(malhaDoItemSolto);
-          malhaDoItemSolto = null;
-        }
+        descartar(malhaDoItemSolto);
+        malhaDoItemSolto = null;
         if (!temPack) {
           const chave = `minecraft:item/${id}`;
           malhaDoItemSolto = ponte.malhaDeQuads(cuboPlaceholder(chave), { [chave]: texturaDeCor(chave) }, {
@@ -1084,10 +1113,8 @@
 
       async function carregarBloco(id) {
         porId("bloco-erro").textContent = "";
-        if (malhaDoBloco) {
-          cena.remove(malhaDoBloco);
-          malhaDoBloco = null;
-        }
+        descartar(malhaDoBloco);
+        malhaDoBloco = null;
         try {
           let quads;
           let texturas;
@@ -1140,6 +1167,7 @@
       });
 
       /* ── cena: grade 2D ─────────────────────────────────────── */
+      const LIMITE_DE_BLOCOS = 262144; // 64³: acima disso a malha trava a aba
       const grade = porId("grade");
       const contextoDaGrade = grade.getContext("2d");
       let celula = 32;
@@ -1173,28 +1201,46 @@
         porId("cena-y").value = String(camada);
         grade.width = 512;
         grade.height = 512;
-        celula = Math.max(2, Math.min(512 / largura, 512 / profundidade));
+        celula = Math.max(1, Math.min(512 / largura, 512 / profundidade));
         deslocamento = [(512 - celula * largura) / 2, (512 - celula * profundidade) / 2];
         contextoDaGrade.clearRect(0, 0, 512, 512);
 
+        /*
+         * Um pixel por coluna, num canvas fora de tela, e UM drawImage
+         * ampliado. Pintar célula a célula com fillRect custa caro em volumes
+         * grandes e trava enquanto se arrasta o pincel.
+         */
+        const buffer = contextoDaGrade.createImageData(largura, profundidade);
+        const dados = buffer.data;
         for (let z = 0; z < profundidade; z += 1) {
           for (let x = 0; x < largura; x += 1) {
             const nome = motor.lerBloco(x, camada, z);
             const abaixo = camada > 0 ? motor.lerBloco(x, camada - 1, z) : "minecraft:air";
             let cor;
-            if (nome && nome !== "minecraft:air") cor = corDoBloco(nome);
-            else if (abaixo && abaixo !== "minecraft:air") cor = `hsl(${matiz(abaixo)} 35% 22%)`;
-            else cor = (x + z) % 2 === 0 ? "#141822" : "#10141c";
-            contextoDaGrade.fillStyle = cor;
-            contextoDaGrade.fillRect(
-              deslocamento[0] + x * celula,
-              deslocamento[1] + z * celula,
-              celula,
-              celula,
-            );
+            if (nome && nome !== "minecraft:air") cor = corRgbDoBloco(nome);
+            else if (abaixo && abaixo !== "minecraft:air") cor = hslParaRgb(matiz(abaixo), 35, 22);
+            else cor = (x + z) % 2 === 0 ? [20, 24, 34] : [16, 20, 28];
+            const i = (z * largura + x) * 4;
+            dados[i] = cor[0];
+            dados[i + 1] = cor[1];
+            dados[i + 2] = cor[2];
+            dados[i + 3] = 255;
           }
         }
-        if (celula >= 6) {
+        const foraDeTela = document.createElement("canvas");
+        foraDeTela.width = largura;
+        foraDeTela.height = profundidade;
+        foraDeTela.getContext("2d").putImageData(buffer, 0, 0);
+        contextoDaGrade.imageSmoothingEnabled = false;
+        contextoDaGrade.drawImage(
+          foraDeTela,
+          deslocamento[0],
+          deslocamento[1],
+          largura * celula,
+          profundidade * celula,
+        );
+
+        if (celula >= 4) {
           contextoDaGrade.strokeStyle = "rgba(255,255,255,0.08)";
           contextoDaGrade.lineWidth = 1;
           for (let x = 0; x <= largura; x += 1) {
@@ -1221,9 +1267,10 @@
         const z = Math.floor((pz - deslocamento[1]) / celula);
         const camada = Number(porId("cena-y").value) || 0;
         const pincel = porId("cena-bloco").value || "minecraft:air";
+        const coresAntes = motor.volumeDaCena.paleta.length;
         if (motor.pintarBloco(x, camada, z, pincel) < 0) return;
         desenharGrade();
-        atualizarSeletorDaCena();
+        if (motor.volumeDaCena.paleta.length !== coresAntes) atualizarSeletorDaCena();
       }
       let pintando = false;
       grade.addEventListener("pointerdown", (evento) => {
@@ -1271,6 +1318,8 @@
           const bytes = new Uint8Array(await arquivo.arrayBuffer());
           // O motor lê o .schem, troca o volume e só então malha.
           const carregada = await motor.carregarSchematic(bytes, {
+            // Um volume gigante vira milhões de quads e trava a aba.
+            limiteDeBlocos: LIMITE_DE_BLOCOS,
             texturaDeReserva: (chave) => texturaDeCor(chave),
             ...(temPack
               ? {}
@@ -1291,6 +1340,9 @@
           );
         } catch (erro) {
           porId("cena-erro").textContent = erro.message;
+          // Mesmo recusado, o volume lido pode ser mostrado em 2D.
+          desenharGrade();
+          atualizarSeletorDaCena();
           falhou("schematic", erro);
         }
       }
@@ -1443,6 +1495,23 @@
         await carregarBloco(porId("bloco-selecao").value);
       }
 
+      // Ganchos de medição (o `medir-motor.mjs` e o teste de desempenho leem daqui).
+      window.__motorDebug = {
+        motor,
+        cena,
+        avancarAnimacoes: (dt) => motor.animacoes.avancar(dt),
+        contarObjetos: () => {
+          let total = 0;
+          cena.traverse(() => {
+            total += 1;
+          });
+          return total;
+        },
+        pintar: (x, y, z, nome) => motor.pintarBloco(x, y, z, nome),
+        desenharGrade,
+        salvarCena: (id) => motor.salvarCena(id ?? "medicao"),
+        malharCena: () => malharCenaComFallback({ posicao: posicaoDaCena(motor.volumeDaCena) }),
+      };
       window.__motorPronto = true;
     </script>
   </body>
