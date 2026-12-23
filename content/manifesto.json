@@ -151,6 +151,11 @@
       "tipo": "animacao",
       "id": "rir",
       "arquivo": "animacoes/rir.json"
+    },
+    {
+      "tipo": "cosmetico",
+      "id": "elitra",
+      "arquivo": "cosmeticos/elitra.json"
     }
   ]
 }

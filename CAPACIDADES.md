@@ -348,6 +348,6 @@ o ciclo de vida dos assets vem do manifesto, o desenho vem da ponte Three.
   pintar, editar a cena na grade 2D e exportar manifesto/cena. Os assets reais
   do jogo vêm de `dev-assets/` (fora do git); sem eles, placeholders gerados em
   código. `node medir-motor.mjs` mede o roteiro no Chrome real.
-- Conteúdo próprio em `content/` (manifesto com **20 animações, 7 cosméticos e
+- Conteúdo próprio em `content/` (manifesto com **20 animações, 8 cosméticos e
   3 cenas**). Detalhes em `docs/MOTOR.md`; o mapa medido do rig e das mãos está
   em `docs/RIG.md`.

@@ -210,7 +210,7 @@ try {
     await pagina.select("#item-selecao", "diamond_sword");
     await pagina.waitForFunction(() => window.__itemPronto === "diamond_sword", { timeout: 20000 });
     await pagina.click("#item-equipar-dir");
-    await esperarRegistro("equipado na mão direita (setHeldItem)");
+    await esperarRegistro("item 'diamond_sword' equipado na mão direita");
   });
 
   await medir("equipar item 3D e o sprite na mão esquerda", async () => {

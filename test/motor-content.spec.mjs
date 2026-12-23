@@ -23,7 +23,7 @@ test("o manifesto do conteúdo declara os assets esperados", () => {
   assert.equal(manifesto.version, 1);
   const porTipo = (tipo) => manifesto.assets.filter((asset) => asset.tipo === tipo).length;
   assert.equal(porTipo("animacao"), 20, "3 originais + 17 novas");
-  assert.equal(porTipo("cosmetico"), 7, "2 originais + 5 novos");
+  assert.equal(porTipo("cosmetico"), 8, "2 originais + 6 novos");
   assert.equal(porTipo("cena"), 3, "1 original + 2 novas");
   for (const asset of manifesto.assets) {
     assert.ok(existsSync(path.join(raiz, "content", asset.arquivo)), `falta ${asset.arquivo}`);

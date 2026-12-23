@@ -189,7 +189,7 @@ enquadrada pela caixa real. Sem os assets do jogo
 `node medir-motor.mjs` mede esse roteiro no Chrome real e falha com qualquer
 erro de console.
 
-O conteúdo próprio em `content/` cresceu junto: 20 animações, 7 cosméticos e
+O conteúdo próprio em `content/` cresceu junto: 20 animações, 8 cosméticos e
 3 cenas.
 
 ## Extensão

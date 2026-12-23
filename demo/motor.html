@@ -212,6 +212,7 @@
         <section class="aba" id="aba-itens" hidden>
           <h2>Item real do Minecraft</h2>
           <div class="linha">
+            <input type="text" id="item-filtro" placeholder="filtrar item" />
             <label>item
               <select id="item-selecao"></select>
             </label>
@@ -240,6 +241,7 @@
         <section class="aba" id="aba-blocos" hidden>
           <h2>Bloco real do Minecraft</h2>
           <div class="linha">
+            <input type="text" id="bloco-filtro" placeholder="filtrar bloco" />
             <label>bloco <select id="bloco-selecao"></select></label>
             <button id="bloco-adicionar">Adicionar à cena</button>
           </div>
@@ -581,6 +583,7 @@
         capa: "#b91c1c",
         oculos: "#111827",
         mochila: "#8b5e34",
+        elitra: "#8b5cf6",
       };
       const texturaDeCor = (nome) => ponte.texturaDeCanvas(canvasDaCor(nome));
 
@@ -902,7 +905,7 @@
 
       async function texturaParaCosmetico(cosmetico, indice) {
         if (texturaDoCosmetico && indice === 0) return texturaDoCosmetico;
-        if (cosmetico.id === "asas" && texturaDaElitra && indice === 0) return texturaDaElitra;
+        if (cosmetico.id === "elitra" && texturaDaElitra && indice === 0) return texturaDaElitra;
         const origem = cosmetico.texturas[indice]?.origem;
         if (origem && origem.startsWith("data:")) return ponte.texturaDeUrl(origem, { flipY: false });
         const doJogo = TEXTURAS_DE_COSMETICO[cosmetico.id]?.[indice];
@@ -1044,17 +1047,23 @@
       let malhaDoItemSolto = null;
       let malhasNaMao = [];
 
-      function preencherItens() {
+      function preencherItens(filtro = "") {
         const selecao = porId("item-selecao");
+        const atual = selecao.value;
+        selecao.innerHTML = "";
         const nomes = listaItens.length > 0 ? listaItens : ["diamond_sword", "stone", "apple"];
-        for (const nome of nomes) {
+        const texto = filtro.trim().toLowerCase();
+        const visiveis = texto ? nomes.filter((nome) => nome.includes(texto)) : nomes;
+        for (const nome of visiveis) {
           const opcao = document.createElement("option");
           opcao.value = nome;
           opcao.textContent = nome;
           selecao.appendChild(opcao);
         }
-        selecao.value = nomes.includes("diamond_sword") ? "diamond_sword" : nomes[0];
+        if ([...selecao.options].some((opcao) => opcao.value === atual)) selecao.value = atual;
+        else if (visiveis.length > 0) selecao.value = visiveis[0];
       }
+      porId("item-filtro").addEventListener("input", () => preencherItens(porId("item-filtro").value));
 
       async function carregarItem(id) {
         porId("item-erro").textContent = "";
@@ -1154,11 +1163,10 @@
            * malha presa ao osso, que respeita o lado.
            */
           if (malhaDoItemSolto) malhaDoItemSolto.visible = false;
-          if (itemSelecionado.plano && mao === "direita" && itemSelecionado.textura) {
-            await handle.setHeldItem(itemSelecionado.textura);
-            anotar(`item '${itemSelecionado.id}' equipado na mão direita (setHeldItem)`);
-            return;
-          }
+          /*
+           * Um caminho só: a malha com o `display` do jogo. O motor só chama o
+           * `setHeldItem` quando não há geometria possível (sprite sem máscara).
+           */
           await handle.setHeldItem(null);
           const resultado = await motor.adicionarItemNaMao(itemSelecionado.id, {
             mao,
@@ -1277,17 +1285,23 @@
       let blocoSelecionado = null;
       let malhaDoBloco = null;
 
-      function preencherBlocos() {
+      function preencherBlocos(filtro = "") {
         const selecao = porId("bloco-selecao");
+        const atual = selecao.value;
+        selecao.innerHTML = "";
         const nomes = listaBlocos.length > 0 ? listaBlocos : ["stone", "oak_log", "glass"];
-        for (const nome of nomes) {
+        const texto = filtro.trim().toLowerCase();
+        const visiveis = texto ? nomes.filter((nome) => nome.includes(texto)) : nomes;
+        for (const nome of visiveis) {
           const opcao = document.createElement("option");
           opcao.value = nome;
           opcao.textContent = nome;
           selecao.appendChild(opcao);
         }
-        selecao.value = nomes.includes("stone") ? "stone" : nomes[0];
+        if ([...selecao.options].some((opcao) => opcao.value === atual)) selecao.value = atual;
+        else if (visiveis.length > 0) selecao.value = visiveis[0];
       }
+      porId("bloco-filtro").addEventListener("input", () => preencherBlocos(porId("bloco-filtro").value));
 
       async function carregarBloco(id) {
         porId("bloco-erro").textContent = "";
@@ -1669,11 +1683,11 @@
 
       async function equiparElitra() {
         if (!porId("elitra").checked) {
-          removerCosmetico("asas");
+          removerCosmetico("elitra");
           return;
         }
         texturaDaElitra = capaAtual;
-        await equiparCosmetico("asas");
+        await equiparCosmetico("elitra");
       }
 
       porId("skin-arquivo").addEventListener("change", async (evento) => {
@@ -1704,7 +1718,7 @@
         capaAtual = null;
         texturaDaElitra = null;
         await handle.setCape(null);
-        removerCosmetico("asas");
+        removerCosmetico("elitra");
         anotar("capa removida");
       });
 
