@@ -457,6 +457,18 @@
         }
       })();
 
+      const parametros = new URLSearchParams(location.search);
+      const modoLeve = palcosoftware && parametros.get("auto") !== "1" && !navigator.webdriver;
+      if (modoLeve) {
+        const aviso = document.createElement("div");
+        aviso.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,12,16,.88);z-index:9999;font:14px/1.5 system-ui;color:#e8e8e8";
+        aviso.innerHTML = '<div style="max-width:520px;padding:24px;border:1px solid #3a3f4a;border-radius:12px;background:#161a20;text-align:center"><h2 style="margin:0 0 8px;font-size:18px">Modo leve (renderização por software)</h2><p style="margin:0 0 16px;color:#b8bec8">Seu navegador está usando WebGL por software, então o 3D completo pode travar. Você pode iniciar mesmo assim, ou abrir em um navegador com aceleração de GPU.</p><button id="iniciar-3d" style="padding:10px 16px;border-radius:8px;border:0;background:#5b8cff;color:#fff;font-weight:600;cursor:pointer">Iniciar 3D mesmo assim</button></div>';
+        document.body.appendChild(aviso);
+        anotar("modo leve: aguardando confirmação para iniciar o 3D por software");
+        await new Promise((resolve) => aviso.querySelector("#iniciar-3d").addEventListener("click", () => { aviso.remove(); resolve(); }, { once: true }));
+        anotar("iniciando 3D por software (a pedido do usuário)");
+      }
+
       const handle = mountCharacter({
         canvas: palco,
         three: THREE,

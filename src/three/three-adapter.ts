@@ -606,7 +606,13 @@ export function createThreeCharacterAdapter(
       };
       for (const malha of context.armor) limpar(malha);
       context.armor.length = 0;
-      if (!armor) return;
+      // Sem armadura nenhuma: garante que a camada do chapéu volte.
+      if (!armor) {
+        for (const mesh of meshObjects(model.scene)) {
+          if (mesh.name === "Head_Layer") mesh.visible = true;
+        }
+        return;
+      }
 
       for (const espaco of ["head", "chest", "legs", "feet"] as const) {
         const textura = armor[espaco];
@@ -631,6 +637,12 @@ export function createThreeCharacterAdapter(
           osso.add(malha);
           context.armor.push(malha);
         }
+      }
+
+      // Capacete cobre a cabeça: esconde a 2ª camada (chapéu) para não atravessar.
+      const temCapacete = !!armor.head;
+      for (const mesh of meshObjects(model.scene)) {
+        if (mesh.name === "Head_Layer") mesh.visible = !temCapacete;
       }
     },
 
