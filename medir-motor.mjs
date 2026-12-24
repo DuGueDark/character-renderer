@@ -212,6 +212,27 @@ try {
     console.log(`   quadros em 0,5 s: ${depois - antes}`);
   });
 
+  /*
+   * O idle que o boot toca NÃO pode manter a página desenhando em taxa cheia:
+   * era isso que congelava a aba em WebGL por software. Ocioso = nada de
+   * redesenho contínuo (e mexer o mouse não acorda o laço). Em software o
+   * idle do boot nem roda sozinho.
+   */
+  await medir("ocioso não redesenha sem ação", async () => {
+    await pagina.waitForFunction(
+      () => (window.__motorDebug.estadoDoLaco?.()?.ateEmMs ?? -1) < 0,
+      { timeout: 15000 },
+    );
+    await pagina.mouse.move(300, 250);
+    await pagina.mouse.move(700, 350);
+    const antes = await pagina.evaluate(() => window.__motorDebug.quadros());
+    await new Promise((resolver) => setTimeout(resolver, 1500));
+    const depois = await pagina.evaluate(() => window.__motorDebug.quadros());
+    const quadros = depois - antes;
+    console.log(`   quadros em 1,5 s ocioso: ${quadros}`);
+    if (quadros > 12) throw new Error(`ocioso desenhou demais (${quadros} quadros em 1,5 s)`);
+  });
+
   await medir("importar .bbmodel e equipar", async () => {
     const entrada = await pagina.$("#importar");
     await entrada.uploadFile(path.join(raiz, "examples", "chapeu.bbmodel"));

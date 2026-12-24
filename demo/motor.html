@@ -352,6 +352,8 @@
        * custa layout de graça.
        */
       let anotarAgendado = false;
+      /* Ligado ao laço de desenho mais abaixo (antes disso é no-op). */
+      let acordarQuadro = () => {};
       const anotar = (mensagem) => {
         linhas.push(mensagem);
         if (linhas.length > 300) linhas.shift();
@@ -361,6 +363,8 @@
           anotarAgendado = false;
           registro.textContent = linhas.join("\n");
           registro.scrollTop = registro.scrollHeight;
+          // Quase toda anotação é o desfecho de uma ação visual: redesenha.
+          acordarQuadro();
         });
       };
       /** Deixa o navegador pintar antes de um passo pesado. */
@@ -432,10 +436,35 @@
        */
       let controles = null;
 
+      /*
+       * Renderização por SOFTWARE (SwiftShader/llvmpipe, comum no navegador
+       * do app): o custo do quadro é dominado pelos PIXELS — backing em
+       * devicePixelRatio 2 + MSAA quadruplica o trabalho. Nesse ambiente o
+       * palco roda a 1× e sem MSAA (o visual pixelado do Minecraft nem sente
+       * falta); com GPU de verdade, até 1,5× com MSAA.
+       */
+      const palcosoftware = (() => {
+        try {
+          const sonda = document.createElement("canvas");
+          const gl = sonda.getContext("webgl2");
+          if (!gl) return false;
+          const ext = gl.getExtension("WEBGL_debug_renderer_info");
+          const nome = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
+          return /swiftshader|llvmpipe|software/i.test(nome);
+        } catch {
+          return false;
+        }
+      })();
+
       const handle = mountCharacter({
         canvas: palco,
         three: THREE,
         gltfLoader: GLTFLoader,
+        pixelRatio: palcosoftware
+          ? 1
+          : Math.min(window.devicePixelRatio || 1, 1.5),
+        antialias: !palcosoftware,
         modelBaseUrl: "/assets",
         skinUrl: DemoSkin.paintSkin(7),
         camera: "corpo-inteiro",
@@ -465,48 +494,104 @@
       controles.update();
 
       /*
-       * O laço passa a ser nosso e ele DORME de verdade quando ninguém está
-       * olhando.
+       * O laço passa a ser nosso e só existe ENQUANTO precisa desenhar.
        *
-       * Num navegador sem aceleração de GPU, desenhar esta cena custa caro por
-       * quadro. Regra: desenha por 6 s depois de qualquer ação e enquanto uma
-       * animação foi pedida (Tocar); fora isso, nenhum quadro (0% de CPU). O
-       * teto é 15 fps enquanto desenha.
+       * Antes: um rAF perpétuo olhando o relógio, desenhando a 15 fps por 6 s
+       * depois de QUALQUER pointermove (mover o mouse sobre a página mantinha
+       * a janela ativa para sempre) — em WebGL por software cada quadro custa
+       * dezenas de ms e a página "congela".
+       *
+       * Agora:
+       *  - nenhum rAF pendente quando ocioso (dorme de verdade);
+       *  - desenha enquanto uma animação pedida toca, enquanto a câmera está
+       *    se movendo (evento `change` dos OrbitControls, que cobre o damping)
+       *    e por 1,2 s depois de uma ação (clique/tecla/roda/input/mudança);
+       *  - o intervalo entre quadros se ADAPTA ao custo medido do quadro
+       *    (no mínimo 2× o custo, teto de 250 ms): nunca empilha trabalho.
        */
       handle.stop();
-      const INTERVALO_DE_DESENHO = 1000 / 15;
-      const JANELA_ATIVA = 6000;
+      const JANELA_ATIVA = 1200;
       let desenharAte = performance.now() + JANELA_ATIVA;
       let animacaoPedida = false;
+      /* O idle que o boot toca sozinho: desenha devagar, não em taxa cheia. */
+      let animacaoAmbiente = false;
+      let sujo = true;
+      let agendado = false;
       let ultimoQuadro = null;
-      const acordar = () => {
+      let custoMs = 16;
+      function agendarQuadro() {
+        if (agendado) return;
+        agendado = true;
+        requestAnimationFrame(lacoDoDemo);
+      }
+      let acordamentos = 0;
+      let ultimoAcordamento = "";
+      function acordar(evento) {
+        acordamentos += 1;
+        ultimoAcordamento = typeof evento === "string" ? evento : (evento?.type ?? "interno");
+        sujo = true;
         desenharAte = performance.now() + JANELA_ATIVA;
-      };
-      for (const evento of ["pointerdown", "pointermove", "keydown", "wheel", "change", "input"]) {
+        agendarQuadro();
+      }
+      acordarQuadro = acordar;
+      /*
+       * O OrbitControls dispara `change` em TODA chamada a update(), então
+       * acordar a cada `change` vira um laço infinito (quadro → change →
+       * acorda → quadro). Só acorda quando a câmera REALMENTE se moveu.
+       */
+      const cameraDoPalco = handle.character.sceneObjects.camera;
+      let ultimaPosicaoDaCamera = cameraDoPalco.position.toArray();
+      let ultimoAlvoDaCamera = controles.target.toArray();
+      controles.addEventListener("change", () => {
+        const posicao = cameraDoPalco.position.toArray();
+        const alvo = controles.target.toArray();
+        const moveu =
+          posicao.some((valor, i) => Math.abs(valor - ultimaPosicaoDaCamera[i]) > 1e-6) ||
+          alvo.some((valor, i) => Math.abs(valor - ultimoAlvoDaCamera[i]) > 1e-6);
+        ultimaPosicaoDaCamera = posicao;
+        ultimoAlvoDaCamera = alvo;
+        if (moveu) acordar("camera");
+      });
+      for (const evento of ["pointerdown", "keydown", "wheel", "change", "input", "resize"]) {
         document.addEventListener(evento, acordar, { passive: true });
       }
-      const laco = (agora) => {
-        requestAnimationFrame(laco);
-        if (document.hidden) {
-          ultimoQuadro = agora;
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+          ultimoQuadro = null;
+          acordar();
+        }
+      });
+      function lacoDoDemo(agora) {
+        agendado = false;
+        if (document.hidden) return;
+        const emJanelaAtiva = agora < desenharAte;
+        const deveDesenhar = animacaoPedida || sujo || emJanelaAtiva || animacaoAmbiente;
+        if (!deveDesenhar) return;
+        /*
+         * Fora da janela ativa e sem pedido do usuário, o que está desenhando
+         * é só o idle ambiente do boot: 4 fps bastam para "respirar" e custam
+         * uma fração do processo contínuo. Em software, mais lento ainda.
+         */
+        const alvoFps = palcosoftware ? 8 : 15;
+        const intervalo =
+          animacaoPedida || sujo || emJanelaAtiva
+            ? Math.min(palcosoftware ? 350 : 250, Math.max(1000 / alvoFps, custoMs * 2))
+            : (palcosoftware ? 1000 : 250);
+        if (ultimoQuadro !== null && agora - ultimoQuadro < intervalo) {
+          agendarQuadro();
           return;
         }
-        if (!animacaoPedida && agora >= desenharAte) {
-          ultimoQuadro = agora;
-          return;
-        }
-        if (ultimoQuadro === null) {
-          ultimoQuadro = agora;
-          return;
-        }
-        const desde = agora - ultimoQuadro;
-        if (desde < INTERVALO_DE_DESENHO) return;
-        const passo = Math.min(desde / 1000, 0.1);
+        const t0 = performance.now();
+        const passo = ultimoQuadro === null ? 0.016 : Math.min((agora - ultimoQuadro) / 1000, 0.1);
         ultimoQuadro = agora;
+        sujo = false;
+        controles.update();
         aoQuadro(passo);
         handle.render(passo);
-      };
-      requestAnimationFrame(laco);
+        custoMs = custoMs * 0.7 + Math.max(performance.now() - t0, 1) * 0.3;
+        if (animacaoPedida || animacaoAmbiente || sujo || performance.now() < desenharAte) agendarQuadro();
+      }
+      agendarQuadro();
       const cena = handle.character.sceneObjects.scene;
       handle.character.setPoseLayer("arquivo", (pose) => aplicarQuadroNaPose(pose, quadro, "somar"));
 
@@ -859,13 +944,14 @@
         return { json, animacao: lida };
       }
 
-      function tocarAnimacao(animacao) {
+      function tocarAnimacao(animacao, ambiente = false) {
         motor.animacoes.limpar();
         motor.animacoes.tocar(animacao, {
           modo: "somar",
           velocidade: Number(porId("anim-velocidade").value) || 1,
         });
-        animacaoPedida = true;
+        animacaoPedida = !ambiente;
+        animacaoAmbiente = ambiente;
         acordar();
         anotar(`tocando '${animacao.id}' (${animacao.duracao}s)`);
         atualizarStatus();
@@ -885,6 +971,7 @@
       });
       porId("anim-parar").addEventListener("click", () => {
         animacaoPedida = false;
+        animacaoAmbiente = false;
         motor.animacoes.limpar();
         anotar("animação parada");
         atualizarStatus();
@@ -1156,7 +1243,18 @@
         if ([...selecao.options].some((opcao) => opcao.value === atual)) selecao.value = atual;
         else if (visiveis.length > 0) selecao.value = visiveis[0];
       }
-      porId("item-filtro").addEventListener("input", () => preencherItens(porId("item-filtro").value));
+      /*
+       * Reconstruir 1300 <option> a cada tecla é o que trava a digitação;
+       * o filtro roda 120 ms depois da última tecla.
+       */
+      function aoDigitarNoFiltro(id, funcao) {
+        let temporizador = null;
+        porId(id).addEventListener("input", () => {
+          clearTimeout(temporizador);
+          temporizador = setTimeout(() => funcao(porId(id).value), 120);
+        });
+      }
+      aoDigitarNoFiltro("item-filtro", (valor) => preencherItens(valor));
 
       async function carregarItem(id) {
         porId("item-erro").textContent = "";
@@ -1452,7 +1550,7 @@
         if ([...selecao.options].some((opcao) => opcao.value === atual)) selecao.value = atual;
         else if (visiveis.length > 0) selecao.value = visiveis[0];
       }
-      porId("bloco-filtro").addEventListener("input", () => preencherBlocos(porId("bloco-filtro").value));
+      aoDigitarNoFiltro("bloco-filtro", (valor) => preencherBlocos(valor));
 
       async function carregarBloco(id) {
         porId("bloco-erro").textContent = "";
@@ -1553,7 +1651,22 @@
         else if (blocoSelecionado) selecao.value = blocoSelecionado;
       }
 
+      /*
+       * Redesenhar a grade custa O(l×p) com leitura da paleta por célula;
+       * durante um arrasto de pincel chegam dezenas de chamadas por segundo.
+       * No máximo UMA por quadro, e o canvas fora de tela é reaproveitado.
+       */
+      let gradeAgendada = false;
+      const gradeForaDeTela = document.createElement("canvas");
       function desenharGrade() {
+        if (gradeAgendada) return;
+        gradeAgendada = true;
+        requestAnimationFrame(() => {
+          gradeAgendada = false;
+          desenharGradeAgora();
+        });
+      }
+      function desenharGradeAgora() {
         const volume = motor.volumeDaCena;
         const [largura, altura, profundidade] = volume.tamanho;
         const camada = Math.min(Number(porId("cena-y").value) || 0, altura - 1);
@@ -1587,13 +1700,12 @@
             dados[i + 3] = 255;
           }
         }
-        const foraDeTela = document.createElement("canvas");
-        foraDeTela.width = largura;
-        foraDeTela.height = profundidade;
-        foraDeTela.getContext("2d").putImageData(buffer, 0, 0);
+        gradeForaDeTela.width = largura;
+        gradeForaDeTela.height = profundidade;
+        gradeForaDeTela.getContext("2d").putImageData(buffer, 0, 0);
         contextoDaGrade.imageSmoothingEnabled = false;
         contextoDaGrade.drawImage(
-          foraDeTela,
+          gradeForaDeTela,
           deslocamento[0],
           deslocamento[1],
           largura * celula,
@@ -2023,7 +2135,16 @@
         motor.assets.find((asset) => asset.tipo === "animacao");
       if (primeiraAnimacao) {
         await abrirAnimacao(primeiraAnimacao);
-        tocarAnimacao(lerAnimacao(JSON.parse(porId("anim-editor").value), primeiraAnimacao.id));
+        /*
+         * Em WebGL por software (SwiftShader/llvmpipe) cada quadro é caro e um
+         * laço contínuo congela a aba. Lá o idle fica parado até o usuário
+         * clicar em "Tocar"; em GPU de verdade ele respira em taxa ambiente.
+         */
+        if (palcosoftware) {
+          anotar("idle pronto (pausado em renderização por software; clique em Tocar para animar)");
+        } else {
+          tocarAnimacao(lerAnimacao(JSON.parse(porId("anim-editor").value), primeiraAnimacao.id), true);
+        }
       }
 
 
@@ -2048,6 +2169,8 @@
         controles,
         camera: () => handle.character.sceneObjects.camera,
         quadros: () => quadrosDesenhados,
+        acordamentos: () => ({ total: acordamentos, ultimo: ultimoAcordamento }),
+        estadoDoLaco: () => ({ sujo, animacaoPedida, animacaoAmbiente, custoMs: Math.round(custoMs), ateEmMs: Math.round(desenharAte - performance.now()), agoraMs: Math.round(performance.now()) }),
         malhasNaMao: () => malhasNaMao,
         itemSolto: () => malhaDoItemSolto,
         caixaDe: (objeto) => {

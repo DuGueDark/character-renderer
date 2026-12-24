@@ -205,6 +205,12 @@ export interface ThreeCharacterAdapterOptions {
   width?: number;
   height?: number;
   pixelRatio?: number;
+  /**
+   * MSAA do WebGL (padrão `true`). Em renderização por software
+   * (SwiftShader/llvmpipe) o MSAA custa várias vezes o quadro: quem detecta
+   * esse ambiente passa `false`.
+   */
+  antialias?: boolean;
 }
 
 export interface ThreeSceneContext {
@@ -403,7 +409,7 @@ export function createThreeCharacterAdapter(
 
       const renderer = new runtime.WebGLRenderer({
         canvas: options.canvas,
-        antialias: true,
+        antialias: options.antialias ?? true,
         alpha: config.transparent,
       });
       renderer.setPixelRatio(sizes.pixelRatio);

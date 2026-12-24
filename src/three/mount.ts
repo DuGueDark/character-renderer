@@ -81,6 +81,8 @@ export interface MountCharacterOptions {
   height?: number;
   /** Defaults to the window devicePixelRatio (the adapter caps it at 2). */
   pixelRatio?: number;
+  /** MSAA do WebGL (padrão `true`); `false` em renderização por software. */
+  antialias?: boolean;
   /** Follow the canvas layout size with a ResizeObserver. Defaults to `true`. */
   autoResize?: boolean;
   /** Run the requestAnimationFrame loop. Defaults to `true`. */
@@ -206,6 +208,7 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     width: initialWidth,
     height: initialHeight,
     pixelRatio: initialPixelRatio,
+    antialias: options.antialias,
     loadModel: modelLoader,
   });
   const character = createCharacterScene(adapter, {

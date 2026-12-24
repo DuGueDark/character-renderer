@@ -606,6 +606,31 @@ function cenaFalsa(configuracao = {}) {
   };
 }
 
+test("antialias pode ser desligado (renderização por software)", async () => {
+  const adapter = createThreeCharacterAdapter(fakeThreeNamespace(), {
+    canvas: {},
+    width: 100,
+    height: 100,
+    antialias: false,
+    loadModel: async () => ({ scene: fakeModel().scene, animations: [] }),
+  });
+  const character = createCharacterScene(adapter, {});
+  await character.ready;
+  assert.equal(character.sceneObjects.renderer.options.antialias, false);
+  character.dispose();
+
+  const padrao = createThreeCharacterAdapter(fakeThreeNamespace(), {
+    canvas: {},
+    width: 100,
+    height: 100,
+    loadModel: async () => ({ scene: fakeModel().scene, animations: [] }),
+  });
+  const outro = createCharacterScene(padrao, {});
+  await outro.ready;
+  assert.equal(outro.sceneObjects.renderer.options.antialias, true, "o padrão continua ligado");
+  outro.dispose();
+});
+
 test("held item lives on the right arm, survives skin changes and is removed", async () => {
   const { character, root } = cenaFalsa();
   await character.ready;
