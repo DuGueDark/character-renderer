@@ -87,6 +87,20 @@ export interface MountCharacterOptions {
   autoResize?: boolean;
   /** Run the requestAnimationFrame loop. Defaults to `true`. */
   animate?: boolean;
+  /**
+   * Limite de FPS do laço (ex.: 30). `0`/omisso = sem limite explícito além do
+   * rAF. Útil para reduzir consumo em embeds e em WebGL por software.
+   */
+  maxFps?: number;
+  /** Pausa o laço quando a aba fica oculta. Defaults to `true`. */
+  pauseWhenHidden?: boolean;
+  /** Pausa o laço quando o canvas sai da viewport. Defaults to `true`. */
+  pauseWhenOffscreen?: boolean;
+  /**
+   * Teto do backing buffer (largura/altura em pixels de desenho). Em WebGL por
+   * software isso evita custos enormes; omitido = sem teto.
+   */
+  maxCanvasSize?: number;
   onReady?: () => void;
   onError?: (error: unknown) => void;
   /** Called after every rendered frame (also useful for host-side overlays). */
@@ -132,6 +146,8 @@ export interface CharacterMount {
   resize(width?: number, height?: number, pixelRatio?: number): void;
   /** Render one frame. Defaults to a zero delta (no animation advance). */
   render(deltaSeconds?: number): void;
+  /** Agenda um quadro no próximo rAF (útil com o laço pausado/limitado). */
+  requestRender(): void;
   /** (Re)start the animation loop. */
   start(): void;
   /** Pause the animation loop (the scene keeps its last frame). */
@@ -200,15 +216,42 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     1,
     options.height ?? canvas.clientHeight ?? canvas.height ?? 1,
   );
+  const ehRendererPorSoftware = (): boolean => {
+    try {
+      const gl =
+        (canvas.getContext("webgl2") as WebGL2RenderingContext | null) ??
+        (canvas.getContext("webgl") as WebGLRenderingContext | null);
+      if (!gl) return false;
+      const ext = gl.getExtension("WEBGL_debug_renderer_info") as {
+        UNMASKED_RENDERER_WEBGL: number;
+      } | null;
+      const nome = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+      // Não perde o contexto: é o MESMO contexto que o renderer vai usar.
+      return /swiftshader|llvmpipe|software/i.test(nome);
+    } catch {
+      return false;
+    }
+  };
+  const software = ehRendererPorSoftware();
+  const pixelRatioPadrao = typeof win.devicePixelRatio === "number" ? win.devicePixelRatio : 1;
   const initialPixelRatio =
-    options.pixelRatio ?? (typeof win.devicePixelRatio === "number" ? win.devicePixelRatio : 1);
+    options.pixelRatio ?? (software ? 1 : Math.min(pixelRatioPadrao, 2));
+  const maxFps = typeof options.maxFps === "number" && options.maxFps > 0
+    ? options.maxFps
+    : (software ? 15 : 0);
+  const maxCanvasSize =
+    typeof options.maxCanvasSize === "number" && options.maxCanvasSize > 0
+      ? options.maxCanvasSize
+      : (software ? 1280 : 0);
+  const pauseWhenHidden = options.pauseWhenHidden ?? true;
+  const pauseWhenOffscreen = options.pauseWhenOffscreen ?? true;
 
   const adapter = createThreeCharacterAdapter(options.three, {
     canvas,
     width: initialWidth,
     height: initialHeight,
     pixelRatio: initialPixelRatio,
-    antialias: options.antialias,
+    antialias: options.antialias ?? (software ? false : true),
     loadModel: modelLoader,
   });
   const character = createCharacterScene(adapter, {
@@ -231,6 +274,10 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
   let elapsed = 0;
   const autoStart = options.animate ?? true;
   let resizeObserver: ResizeObserver | null = null;
+  let intersectionObserver: IntersectionObserver | null = null;
+  let visibilidadeListener: (() => void) | null = null;
+  let ocultoPorDocumento = false;
+  let ocultoPorViewport = false;
   let ownedSkin: ThreeTexture | null = null;
   let ownedCape: ThreeTexture | null = null;
   let ownedHeldItem: ThreeTexture | null = null;
@@ -252,9 +299,20 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     }
   };
 
+  const estaPausado = (): boolean => ocultoPorDocumento || ocultoPorViewport;
+
   const frame = (timestamp: number) => {
+    frameHandle = null;
     if (!running || disposed) return;
+    if (estaPausado()) {
+      lastFrameTime = null;
+      return;
+    }
     const delta = lastFrameTime === null ? 0 : Math.max(0, (timestamp - lastFrameTime) / 1000);
+    if (maxFps > 0 && lastFrameTime !== null && delta < 1 / maxFps) {
+      frameHandle = win.requestAnimationFrame(frame);
+      return;
+    }
     lastFrameTime = timestamp;
     elapsed += delta;
     try {
@@ -265,14 +323,16 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
       stopLoop();
       return;
     }
-    frameHandle = win.requestAnimationFrame(frame);
+    if (running && !disposed && !estaPausado()) {
+      frameHandle = win.requestAnimationFrame(frame);
+    }
   };
 
   const startLoop = () => {
     if (disposed || running) return;
     running = true;
     lastFrameTime = null;
-    frameHandle = win.requestAnimationFrame(frame);
+    if (!estaPausado()) frameHandle = win.requestAnimationFrame(frame);
   };
 
   const stopLoop = () => {
@@ -283,15 +343,35 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     }
   };
 
+  const requestRender = () => {
+    if (disposed) return;
+    if (running) {
+      if (frameHandle === null && !estaPausado()) frameHandle = win.requestAnimationFrame(frame);
+      return;
+    }
+    try {
+      character.update(0);
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
   const resize = (width?: number, height?: number, pixelRatio?: number) => {
     if (disposed) return;
-    character.resize(
-      width ?? Math.max(1, canvas.clientWidth || canvas.width || initialWidth),
-      height ?? Math.max(1, canvas.clientHeight || canvas.height || initialHeight),
+    let w = width ?? Math.max(1, canvas.clientWidth || canvas.width || initialWidth);
+    let h = height ?? Math.max(1, canvas.clientHeight || canvas.height || initialHeight);
+    const pr =
       pixelRatio ??
-        options.pixelRatio ??
-        (typeof win.devicePixelRatio === "number" ? win.devicePixelRatio : 1),
-    );
+      options.pixelRatio ??
+      (software ? 1 : (typeof win.devicePixelRatio === "number" ? win.devicePixelRatio : 1));
+    if (maxCanvasSize > 0) {
+      const escala = Math.min(1, maxCanvasSize / (w * pr), maxCanvasSize / (h * pr));
+      if (escala < 1) {
+        w = Math.max(1, Math.floor(w * escala));
+        h = Math.max(1, Math.floor(h * escala));
+      }
+    }
+    character.resize(w, h, pr);
   };
 
   const setSkin = async (source: string | ThreeTexture): Promise<void> => {
@@ -500,6 +580,33 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
     resizeObserver.observe(canvas);
   }
 
+  if (pauseWhenHidden && typeof (globalThis as any).document !== "undefined") {
+    const doc = (globalThis as any).document as Document;
+    ocultoPorDocumento = !!doc.hidden;
+    visibilidadeListener = () => {
+      ocultoPorDocumento = !!doc.hidden;
+      if (!ocultoPorDocumento && running && !disposed && !estaPausado()) {
+        lastFrameTime = null;
+        if (frameHandle === null) frameHandle = win.requestAnimationFrame(frame);
+      }
+    };
+    doc.addEventListener("visibilitychange", visibilidadeListener);
+  }
+
+  if (pauseWhenOffscreen && typeof (globalThis as any).IntersectionObserver === "function") {
+    const observer = new (globalThis as any).IntersectionObserver((entries: any[]) => {
+      const entry = entries[entries.length - 1];
+      const visivel = !!entry?.isIntersecting;
+      ocultoPorViewport = !visivel;
+      if (visivel && running && !disposed && !estaPausado()) {
+        lastFrameTime = null;
+        if (frameHandle === null) frameHandle = win.requestAnimationFrame(frame);
+      }
+    });
+    observer.observe(canvas);
+    intersectionObserver = observer;
+  }
+
   return {
     character,
     canvas,
@@ -525,6 +632,7 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
       if (disposed) return;
       character.update(deltaSeconds);
     },
+    requestRender,
     start: startLoop,
     stop: stopLoop,
     capture: (type = "image/png", quality) => {
@@ -538,6 +646,12 @@ export function mountCharacter(options: MountCharacterOptions): CharacterMount {
       stopLoop();
       resizeObserver?.disconnect();
       resizeObserver = null;
+      intersectionObserver?.disconnect();
+      intersectionObserver = null;
+      if (visibilidadeListener && typeof (globalThis as any).document !== "undefined") {
+        (globalThis as any).document.removeEventListener("visibilitychange", visibilidadeListener);
+      }
+      visibilidadeListener = null;
       disposeTexture(ownedSkin);
       disposeTexture(ownedCape);
       disposeTexture(ownedHeldItem);

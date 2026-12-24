@@ -559,6 +559,42 @@ test("mountCharacter owns the loop, resize, capture and dispose", async () => {
   assert.equal(renderer.disposed, true);
 });
 
+test("mountCharacter requestRender desenha um quadro mesmo com o laço parado", async () => {
+  const win = fakeWindow();
+  const canvas = fakeCanvas(win);
+  const handle = mountCharacter({
+    canvas,
+    three: fakeThreeNamespace(),
+    loadModel: async () => fakeModel(),
+    animate: false,
+  });
+  await handle.ready;
+  const renderer = handle.character.sceneObjects.renderer;
+  const antes = renderer.rendered;
+  handle.requestRender();
+  assert.equal(renderer.rendered, antes + 1);
+  handle.dispose();
+});
+
+test("mountCharacter aceita limites de desempenho (maxFps/pause/offscreen)", async () => {
+  const win = fakeWindow();
+  const canvas = fakeCanvas(win);
+  const handle = mountCharacter({
+    canvas,
+    three: fakeThreeNamespace(),
+    loadModel: async () => fakeModel(),
+    animate: false,
+    maxFps: 10,
+    pauseWhenHidden: true,
+    pauseWhenOffscreen: true,
+    maxCanvasSize: 512,
+  });
+  await handle.ready;
+  handle.render(0.016);
+  handle.dispose();
+  assert.equal(handle.disposed, true);
+});
+
 test("mountCharacter refuses an incomplete setup instead of failing later", () => {
   const win = fakeWindow();
   const canvas = fakeCanvas(win);
