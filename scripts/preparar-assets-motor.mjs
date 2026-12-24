@@ -29,6 +29,7 @@ const padroes = [
   "assets/minecraft/textures/block/*",
   "assets/minecraft/textures/entity/equipment/humanoid/*",
   "assets/minecraft/textures/entity/equipment/humanoid_leggings/*",
+  "assets/minecraft/textures/entity/equipment/wings/*",
 ];
 execFileSync("unzip", ["-o", zip, ...padroes, "-d", destino], { stdio: "inherit" });
 

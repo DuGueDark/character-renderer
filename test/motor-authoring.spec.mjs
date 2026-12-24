@@ -320,6 +320,35 @@ test("sem resource pack a textura é recusada com PACOTE_AUSENTE", async () => {
   );
 });
 
+test("o cache de texturas pode ser inspecionado e eviccionado", async () => {
+  const { motor, carregadas } = motorFalso();
+  await motor.obterTextura("item/diamond_sword");
+  await motor.obterTextura("item/apple");
+  assert.deepEqual(motor.texturasEmCache(), [
+    "pack/textures/item/diamond_sword.png",
+    "pack/textures/item/apple.png",
+  ]);
+  assert.equal(motor.esquecerTextura("pack/textures/item/diamond_sword.png"), true);
+  assert.equal(motor.esquecerTextura("pack/textures/item/diamond_sword.png"), false);
+  await motor.obterTextura("item/diamond_sword");
+  assert.equal(carregadas.length, 3, "a evicção força uma nova leitura");
+});
+
+test("o limite de texturas em cache evicciona as mais antigas (FIFO)", async () => {
+  const { motor, carregadas } = motorFalso({ limiteDeTexturas: 2 });
+  await motor.obterTextura("item/diamond_sword");
+  await motor.obterTextura("item/apple");
+  await motor.obterTextura("item/diamond_sword");
+  assert.equal(carregadas.length, 2, "reuso não conta como nova leitura");
+  await motor.obterTextura("item/stick");
+  assert.deepEqual(motor.texturasEmCache(), [
+    "pack/textures/item/apple.png",
+    "pack/textures/item/stick.png",
+  ]);
+  await motor.obterTextura("item/diamond_sword");
+  assert.equal(carregadas.length, 4, "a eviccionada é relida");
+});
+
 test("uma textura que falhou não fica no cache", async () => {
   let tentativas = 0;
   const motor = criarMotorDeAuthoring({

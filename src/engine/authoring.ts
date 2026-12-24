@@ -97,6 +97,11 @@ export interface OpcoesDoAuthoring extends OpcoesDoMotor {
    * própria fila de carregamento.
    */
   carregarTextura?: (caminho: string) => Promise<TexturaDoMotor>;
+  /**
+   * Teto do cache de texturas (FIFO). Sem ele, abrir 1300 itens deixa 1300
+   * texturas na GPU até o fim da sessão. `0`/ausente = sem teto.
+   */
+  limiteDeTexturas?: number;
 }
 
 export interface OpcoesDoItemNaMao {
@@ -210,6 +215,7 @@ export class MotorDeAuthoring extends MinecraftEngine {
   private ponteCriada: PonteDoMotor | null = null;
   private readonly carregarTexturaDoHost: (caminho: string) => Promise<TexturaDoMotor>;
   private readonly texturas = new Map<string, Promise<TexturaDoMotor>>();
+  private readonly limiteDeTexturas: number;
   private readonly quadsDeBlocos = new Map<string, Promise<QuadDaCaixa[]>>();
   private volume: VolumeDaCena;
   private grupoDaCena: ObjetoDaCena | null = null;
@@ -221,6 +227,10 @@ export class MotorDeAuthoring extends MinecraftEngine {
     this.ponteFornecida = opcoes.ponte ?? null;
     this.carregarTexturaDoHost =
       opcoes.carregarTextura ?? ((caminho) => this.ponte.texturaDeUrl(caminho, { flipY: false }));
+    this.limiteDeTexturas =
+      typeof opcoes.limiteDeTexturas === "number" && opcoes.limiteDeTexturas > 0
+        ? Math.floor(opcoes.limiteDeTexturas)
+        : 0;
     this.volume = volumeVazio([16, 8, 16]);
   }
 
@@ -233,6 +243,16 @@ export class MotorDeAuthoring extends MinecraftEngine {
     }
     this.ponteCriada = criarPonteDoMotor(this.three);
     return this.ponteCriada;
+  }
+
+  /** As chaves do cache de texturas, na ordem em que entraram. */
+  texturasEmCache(): string[] {
+    return [...this.texturas.keys()];
+  }
+
+  /** Esquece uma textura do cache (o host decide se libera o recurso). */
+  esquecerTextura(caminho: string): boolean {
+    return this.texturas.delete(caminho);
   }
 
   /** O volume que o editor de cena está editando. */
@@ -308,6 +328,13 @@ export class MotorDeAuthoring extends MinecraftEngine {
     if (existente) return existente;
     const promessa = this.carregarTexturaDoHost(caminho);
     this.texturas.set(caminho, promessa);
+    if (this.limiteDeTexturas > 0) {
+      while (this.texturas.size > this.limiteDeTexturas) {
+        const maisAntiga = this.texturas.keys().next().value;
+        if (maisAntiga === undefined || maisAntiga === caminho) break;
+        this.texturas.delete(maisAntiga);
+      }
+    }
     // Falha não fica em cache: a próxima tentativa tenta de novo.
     promessa.catch(() => this.texturas.delete(caminho));
     return promessa;

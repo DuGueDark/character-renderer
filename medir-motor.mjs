@@ -218,6 +218,39 @@ try {
     await esperarRegistro("cosmético 'chapeu' equipado");
   });
 
+  /*
+   * Trocar classic↔slim troca os ossos: o cosmético equipado é filho do osso
+   * antigo e sumia da cena (a UI dizia "equipado"), e o ponto da mão medido
+   * no modelo clássico ficava errado para o braço slim. Este passo pega os dois.
+   */
+  await medir("trocar classic↔slim mantém o cosmético e remede a mão", async () => {
+    const antes = await pagina.evaluate(() => {
+      const d = window.__motorDebug;
+      return { mao: d.pontoDaMao("direita"), cosmeticos: [...d.gruposDeCosmeticos.keys()] };
+    });
+    if (antes.cosmeticos.length === 0) throw new Error("nenhum cosmético equipado para o passo");
+    await pagina.select("#skin-modelo", "slim");
+    await esperarRegistro("modelo slim: aplicado");
+    const depois = await pagina.evaluate(() => {
+      const d = window.__motorDebug;
+      let todosNaCena = true;
+      for (const grupo of d.gruposDeCosmeticos.values()) {
+        let achou = false;
+        d.cena.traverse((objeto) => {
+          if (objeto === grupo) achou = true;
+        });
+        if (!achou) todosNaCena = false;
+      }
+      return { mao: d.pontoDaMao("direita"), todosNaCena };
+    });
+    if (!depois.todosNaCena) throw new Error("o cosmético saiu da cena ao trocar para slim");
+    const maoMudou = antes.mao?.some((valor, i) => Math.abs(valor - depois.mao[i]) > 1e-6);
+    if (!maoMudou) throw new Error("o ponto da mão não foi remediado no modelo slim");
+    console.log(`   mão classic (${antes.mao.map((v) => v.toFixed(3)).join(", ")}) → slim (${depois.mao.map((v) => v.toFixed(3)).join(", ")})`);
+    await pagina.select("#skin-modelo", "classic");
+    await esperarRegistro("modelo classic: aplicado");
+  });
+
   await medir("selecionar item e equipar na mão direita", async () => {
     await pagina.click('[data-aba="itens"]');
     await pagina.select("#item-selecao", "diamond_sword");

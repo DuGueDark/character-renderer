@@ -243,6 +243,7 @@
           <div class="linha">
             <input type="text" id="bloco-filtro" placeholder="filtrar bloco" />
             <label>bloco <select id="bloco-selecao"></select></label>
+            <span id="bloco-propriedades-caixa" hidden></span>
             <button id="bloco-adicionar">Adicionar à cena</button>
           </div>
           <div class="previa">
@@ -294,7 +295,7 @@
                 <option value="slim">slim (Alex)</option>
               </select>
             </label>
-            <label><input type="checkbox" id="elitra" /> elitra (textura da capa)</label>
+            <label><input type="checkbox" id="elitra" /> elytra (usa a capa se houver; senão a textura do jogo)</label>
           </div>
           <div class="erro" id="skin-erro"></div>
         </section>
@@ -514,10 +515,23 @@
        * medida a cada equipamento, a caixa do braço (que inclui armadura,
        * cosméticos e item) mudaria o ponto e o item "andaria" pela mão.
        */
-      const MAOS = {
+      let MAOS = {
         direita: pontoDaMaoNoOsso("direita"),
         esquerda: pontoDaMaoNoOsso("esquerda"),
       };
+
+      /*
+       * Remede as mãos no modelo ATUAL, com o osso limpo (sem armadura, item
+       * nem cosmético pendurado: a caixa do osso mede os filhos também).
+       * Trocar classic↔slim troca o GLB inteiro, então o ponto medido no
+       * modelo anterior fica errado (o braço slim é mais estreito).
+       */
+      function remedirMaos() {
+        MAOS = {
+          direita: pontoDaMaoNoOsso("direita"),
+          esquerda: pontoDaMaoNoOsso("esquerda"),
+        };
+      }
 
       /* ── arquivos importados e leitura ─────────────────────────── */
       const importados = new Map();
@@ -584,6 +598,7 @@
         base: BASE_DO_CONTEUDO,
         lerArquivo,
         ...(pacote ? { pacote } : {}),
+        limiteDeTexturas: 256,
         personagem: {
           cena,
           osso: (nome) => cena.getObjectByName(nome) ?? null,
@@ -634,6 +649,7 @@
         orelhas: ["item/leather"],
         cauda: ["item/leather"],
         capa: ["block/red_wool"],
+        elitra: ["entity/equipment/wings/elytra"],
         oculos: ["block/glass", "block/black_concrete"],
         mochila: ["item/bundle"],
       };
@@ -971,7 +987,16 @@
 
       async function texturaParaCosmetico(cosmetico, indice) {
         if (texturaDoCosmetico && indice === 0) return texturaDoCosmetico;
-        if (cosmetico.id === "elitra" && texturaDaElitra && indice === 0) return texturaDaElitra;
+        if (cosmetico.id === "elitra" && indice === 0) {
+          if (texturaDaElitra) return texturaDaElitra;
+          if (temPack) {
+            try {
+              return await motor.obterTextura("entity/equipment/wings/elytra");
+            } catch {
+              // cai na cor gerada
+            }
+          }
+        }
         const origem = cosmetico.texturas[indice]?.origem;
         if (origem && origem.startsWith("data:")) return ponte.texturaDeUrl(origem, { flipY: false });
         const doJogo = TEXTURAS_DE_COSMETICO[cosmetico.id]?.[indice];
@@ -1112,6 +1137,8 @@
       let itemSelecionado = null;
       let malhaDoItemSolto = null;
       let malhasNaMao = [];
+      /* Mão onde o item está equipado (para reequipar após classic↔slim). */
+      let maoDoItemEquipado = null;
 
       function preencherItens(filtro = "") {
         const selecao = porId("item-selecao");
@@ -1245,6 +1272,7 @@
               : {}),
           });
           if (resultado.pivo ?? resultado.malha) malhasNaMao.push(resultado.pivo ?? resultado.malha);
+          maoDoItemEquipado = mao;
           anotar(
             `item '${itemSelecionado.id}' equipado na mão ${mao}${resultado.naMaoDoPersonagem ? " (setHeldItem)" : ""}`,
           );
@@ -1262,6 +1290,7 @@
       porId("item-limpar").addEventListener("click", async () => {
         for (const malha of malhasNaMao) malha.parent?.remove(malha);
         malhasNaMao = [];
+        maoDoItemEquipado = null;
         await handle.setHeldItem(null);
         anotar("item da mão removido");
       });
@@ -1350,6 +1379,62 @@
       /* ── blocos ─────────────────────────────────────────────── */
       let blocoSelecionado = null;
       let malhaDoBloco = null;
+      let propriedadesDoBloco = {};
+
+      /** Propriedades e valores possíveis de todos os variants do blockstate. */
+      async function propriedadesPossiveis(id) {
+        const blockstate = await motor.pacote.blockstate(id);
+        const valores = new Map();
+        let padrao = {};
+        let primeiro = true;
+        for (const chave of Object.keys(blockstate?.variants ?? {})) {
+          const props = {};
+          for (const par of chave.split(",")) {
+            const [nome, valor] = par.split("=");
+            if (nome && valor) props[nome.trim()] = valor.trim();
+          }
+          if (primeiro) {
+            padrao = props;
+            primeiro = false;
+          }
+          for (const [nome, valor] of Object.entries(props)) {
+            if (!valores.has(nome)) valores.set(nome, []);
+            if (!valores.get(nome).includes(valor)) valores.get(nome).push(valor);
+          }
+        }
+        return { valores, padrao };
+      }
+
+      /** Um <select> por propriedade (mudar um não apaga os outros). */
+      function preencherPropriedades(valores, atuais) {
+        const caixa = porId("bloco-propriedades-caixa");
+        caixa.innerHTML = "";
+        caixa.hidden = valores.size === 0;
+        for (const [nome, lista] of valores) {
+          const rotulo = document.createElement("label");
+          rotulo.textContent = `${nome} `;
+          const selecao = document.createElement("select");
+          selecao.dataset.propriedade = nome;
+          selecao.className = "bloco-propriedade";
+          for (const valor of lista) {
+            const opcao = document.createElement("option");
+            opcao.value = valor;
+            opcao.textContent = valor;
+            if (atuais[nome] === valor) opcao.selected = true;
+            selecao.appendChild(opcao);
+          }
+          rotulo.appendChild(selecao);
+          caixa.appendChild(rotulo);
+        }
+      }
+
+      function propriedadesAtuaisDosSelects() {
+        const props = {};
+        for (const selecao of document.querySelectorAll(".bloco-propriedade")) {
+          props[selecao.dataset.propriedade] = selecao.value;
+        }
+        return props;
+      }
 
       function preencherBlocos(filtro = "") {
         const selecao = porId("bloco-selecao");
@@ -1377,7 +1462,12 @@
           let quads;
           let texturas;
           if (temPack) {
-            const { variantes, modelos } = await motor.pacote.estadoDeBloco(id);
+            const possiveis = await propriedadesPossiveis(id);
+            const nomesPossiveis = [...possiveis.valores.keys()];
+            const faltando = nomesPossiveis.some((nome) => !(nome in propriedadesDoBloco));
+            if (faltando) propriedadesDoBloco = { ...possiveis.padrao };
+            preencherPropriedades(possiveis.valores, propriedadesDoBloco);
+            const { variantes, modelos } = await motor.pacote.estadoDeBloco(id, propriedadesDoBloco);
             quads = [];
             texturas = {};
             modelos.forEach((modelo, indice) => {
@@ -1399,7 +1489,10 @@
           malhaDoBloco.position.set(-1.5, 0.28, 0.2);
           malhaDoBloco.scale.set(0.55, 0.55, 0.55);
           cena.add(malhaDoBloco);
-          blocoSelecionado = `minecraft:${id}`;
+          const estado = Object.entries(propriedadesDoBloco)
+            .map(([nome, valor]) => `${nome}=${valor}`)
+            .join(",");
+          blocoSelecionado = `minecraft:${id}${estado ? `[${estado}]` : ""}`;
           porId("bloco-info").textContent =
             quads.length > 0
               ? `${id} · ${quads.length} quads`
@@ -1413,7 +1506,13 @@
       }
 
       porId("bloco-selecao").addEventListener("change", (evento) => {
+        propriedadesDoBloco = {};
         carregarBloco(evento.target.value).catch((erro) => falhou("bloco", erro));
+      });
+      porId("bloco-propriedades-caixa").addEventListener("change", (evento) => {
+        if (!evento.target.classList?.contains("bloco-propriedade")) return;
+        propriedadesDoBloco = propriedadesAtuaisDosSelects();
+        carregarBloco(porId("bloco-selecao").value).catch((erro) => falhou("bloco", erro));
       });
       porId("bloco-adicionar").addEventListener("click", async () => {
         if (!blocoSelecionado) return;
@@ -1784,13 +1883,50 @@
         capaAtual = null;
         texturaDaElitra = null;
         await handle.setCape(null);
-        removerCosmetico("elitra");
+        // Sem capa, a elytra volta para a textura do jogo (não some).
+        if (porId("elitra").checked) {
+          await equiparCosmetico("elitra").catch((erro) => falhou("elitra", erro));
+        } else {
+          removerCosmetico("elitra");
+        }
         anotar("capa removida");
       });
 
       porId("skin-modelo").addEventListener("change", async (evento) => {
-        const trocou = await handle.setModel(evento.target.value);
-        anotar(`modelo ${evento.target.value}: ${trocou ? "aplicado" : "não trocou"}`);
+        const destino = evento.target.value;
+        /*
+         * Trocar classic↔slim troca os OSSOS: cosméticos e o item na mão são
+         * filhos dos ossos antigos e saem da cena junto com o modelo velho
+         * (a UI continuava dizendo "equipado"). A armadura e o item-sprite
+         * são reaplicados pelo CharacterScene; o resto reequipa aqui.
+         */
+        const cosmeticosEquipados = [...gruposDeCosmeticos.keys()];
+        const maoAnterior = maoDoItemEquipado;
+        for (const malha of malhasNaMao) malha.parent?.remove(malha);
+        malhasNaMao = [];
+        maoDoItemEquipado = null;
+        const trocou = await handle.setModel(destino);
+        if (!trocou) {
+          anotar(`modelo ${destino}: não trocou`);
+          return;
+        }
+        for (const id of cosmeticosEquipados) removerCosmetico(id);
+        const tinhaArmadura = Object.values(armaduraAtual).some(Boolean);
+        if (tinhaArmadura) await handle.setArmor(null);
+        remedirMaos();
+        if (tinhaArmadura) {
+          if (temPack) await motor.equiparArmadura(armaduraAtual);
+          else {
+            const texturas = {};
+            for (const [chave, valor] of Object.entries(armaduraAtual)) {
+              if (valor) texturas[chave] = texturaDeCor(`armadura-${chave}-${valor}`);
+            }
+            await handle.setArmor(Object.keys(texturas).length > 0 ? texturas : null);
+          }
+        }
+        for (const id of cosmeticosEquipados) await equiparCosmetico(id);
+        if (maoAnterior && itemSelecionado) await equiparItem(maoAnterior);
+        anotar(`modelo ${destino}: aplicado (mãos remediadas, cosméticos/item reequipados)`);
       });
 
       porId("elitra").addEventListener("change", () => {
