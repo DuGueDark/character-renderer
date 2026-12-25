@@ -458,15 +458,16 @@
       })();
 
       const parametros = new URLSearchParams(location.search);
-      const modoLeve = palcosoftware && parametros.get("auto") !== "1" && !navigator.webdriver;
-      if (modoLeve) {
+      const autoForcado = parametros.get("auto") === "1" || !!navigator.webdriver;
+      const modoEstatico = palcosoftware && !autoForcado;
+      if (modoEstatico) {
         const aviso = document.createElement("div");
         aviso.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,12,16,.88);z-index:9999;font:14px/1.5 system-ui;color:#e8e8e8";
-        aviso.innerHTML = '<div style="max-width:520px;padding:24px;border:1px solid #3a3f4a;border-radius:12px;background:#161a20;text-align:center"><h2 style="margin:0 0 8px;font-size:18px">Modo leve (renderização por software)</h2><p style="margin:0 0 16px;color:#b8bec8">Seu navegador está usando WebGL por software, então o 3D completo pode travar. Você pode iniciar mesmo assim, ou abrir em um navegador com aceleração de GPU.</p><button id="iniciar-3d" style="padding:10px 16px;border-radius:8px;border:0;background:#5b8cff;color:#fff;font-weight:600;cursor:pointer">Iniciar 3D mesmo assim</button></div>';
+        aviso.innerHTML = '<div style="max-width:520px;padding:24px;border:1px solid #3a3f4a;border-radius:12px;background:#161a20;text-align:center"><h2 style="margin:0 0 8px;font-size:18px">Modo seguro (WebGL por software)</h2><p style="margin:0 0 16px;color:#b8bec8">Foi detectado renderizador por software (SwiftShader/llvmpipe). Para não travar a aba, o 3D vai rodar em <b>modo estático</b>: a imagem só é atualizada quando você fizer uma ação (equipar, trocar, mover câmera). Sem animação contínua.</p><button id="iniciar-3d" style="padding:10px 16px;border-radius:8px;border:0;background:#5b8cff;color:#fff;font-weight:600;cursor:pointer">Iniciar em modo seguro</button></div>';
         document.body.appendChild(aviso);
-        anotar("modo leve: aguardando confirmação para iniciar o 3D por software");
+        anotar("modo seguro: aguardando confirmação para iniciar 3D estático");
         await new Promise((resolve) => aviso.querySelector("#iniciar-3d").addEventListener("click", () => { aviso.remove(); resolve(); }, { once: true }));
-        anotar("iniciando 3D por software (a pedido do usuário)");
+        anotar("iniciando 3D em modo estático (software)");
       }
 
       const handle = mountCharacter({
@@ -477,6 +478,10 @@
           ? 1
           : Math.min(window.devicePixelRatio || 1, 1.5),
         antialias: !palcosoftware,
+        maxFps: palcosoftware ? 10 : undefined,
+        maxCanvasSize: palcosoftware ? 960 : undefined,
+        pauseWhenHidden: true,
+        pauseWhenOffscreen: true,
         modelBaseUrl: "/assets",
         skinUrl: DemoSkin.paintSkin(7),
         camera: "corpo-inteiro",
@@ -522,7 +527,7 @@
        *    (no mínimo 2× o custo, teto de 250 ms): nunca empilha trabalho.
        */
       handle.stop();
-      const JANELA_ATIVA = 1200;
+      const JANELA_ATIVA = modoEstatico ? 300 : 1200;
       let desenharAte = performance.now() + JANELA_ATIVA;
       let animacaoPedida = false;
       /* O idle que o boot toca sozinho: desenha devagar, não em taxa cheia. */
@@ -580,15 +585,15 @@
         const deveDesenhar = animacaoPedida || sujo || emJanelaAtiva || animacaoAmbiente;
         if (!deveDesenhar) return;
         /*
-         * Fora da janela ativa e sem pedido do usuário, o que está desenhando
-         * é só o idle ambiente do boot: 4 fps bastam para "respirar" e custam
-         * uma fração do processo contínuo. Em software, mais lento ainda.
+         * Modo estático (software/app): só redesenha quando houve ação real
+         * (sujo/janela ativa) e NUNCA mantém laço contínuo de animação.
          */
-        const alvoFps = palcosoftware ? 8 : 15;
+        if (modoEstatico && !sujo && !emJanelaAtiva) return;
+        const alvoFps = palcosoftware ? 6 : 15;
         const intervalo =
           animacaoPedida || sujo || emJanelaAtiva
-            ? Math.min(palcosoftware ? 350 : 250, Math.max(1000 / alvoFps, custoMs * 2))
-            : (palcosoftware ? 1000 : 250);
+            ? Math.min(palcosoftware ? 500 : 250, Math.max(1000 / alvoFps, custoMs * 2))
+            : 1000;
         if (ultimoQuadro !== null && agora - ultimoQuadro < intervalo) {
           agendarQuadro();
           return;
@@ -601,6 +606,11 @@
         aoQuadro(passo);
         handle.render(passo);
         custoMs = custoMs * 0.7 + Math.max(performance.now() - t0, 1) * 0.3;
+        if (modoEstatico) {
+          // Em modo estático só continua se ainda há janela ativa/sujeira (damping).
+          if (sujo || performance.now() < desenharAte) agendarQuadro();
+          return;
+        }
         if (animacaoPedida || animacaoAmbiente || sujo || performance.now() < desenharAte) agendarQuadro();
       }
       agendarQuadro();
@@ -962,10 +972,19 @@
           modo: "somar",
           velocidade: Number(porId("anim-velocidade").value) || 1,
         });
-        animacaoPedida = !ambiente;
-        animacaoAmbiente = ambiente;
+        animacaoPedida = !ambiente && !modoEstatico;
+        animacaoAmbiente = ambiente && !modoEstatico;
         acordar();
-        anotar(`tocando '${animacao.id}' (${animacao.duracao}s)`);
+        if (modoEstatico && !ambiente) {
+          // Modo estático: avança alguns quadros e para (sem laço contínuo).
+          for (let i = 0; i < 6; i += 1) {
+            aoQuadro(0.12);
+            handle.render(0.12);
+          }
+          anotar(`pose '${animacao.id}' aplicada (modo estático; sem animação contínua)`);
+        } else {
+          anotar(`tocando '${animacao.id}' (${animacao.duracao}s)`);
+        }
         atualizarStatus();
       }
 
